@@ -10,6 +10,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="./menu.css" />
     <style>
       #transition-overlay { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity 0.3s; z-index: 100; }
       #transition-overlay.active { opacity: 1; }
@@ -117,6 +118,56 @@
           <button id="victory-button" class="victory-button" type="button" onclick="window.location.reload()">NEW RUN <kbd>R</kbd></button>
         </div>
       </div>
+<!-- Paste inside .game-shell, just before #transition-overlay. -->
+<section id="title-screen" class="menu-overlay menu-title" role="dialog" aria-modal="true" aria-labelledby="menu-title-heading" aria-hidden="true">
+  <div class="menu-title-inner">
+    <div class="menu-title-top"><span class="menu-live"><span class="menu-live-dot"></span> ARENA PROTOCOL / ONLINE</span><span>BUILD 0.2.0</span></div>
+    <div class="menu-title-center">
+      <div class="menu-sigil" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <div class="menu-eyebrow"><span></span> THE SIMULATION AWAITS <span></span></div>
+      <h2 id="menu-title-heading" class="menu-logo">FIGUTRON<span class="menu-logo-period">.</span></h2>
+      <p class="menu-tagline">Spare or destroy. <span>Choose your outcome.</span></p>
+      <div class="menu-title-actions">
+        <button id="menu-start" class="menu-button menu-button-primary" type="button"><span>START RUN</span><kbd>ENTER</kbd></button>
+        <button id="menu-title-help" class="menu-button menu-button-secondary" type="button"><span>HOW TO PLAY</span><span aria-hidden="true">↗</span></button>
+      </div>
+    </div>
+    <div class="menu-title-bottom"><span><b>W A S D</b> MOVE <em>·</em> <b>MOUSE</b> AIM <em>·</em> <b>Q</b> SWITCH MODE</span><span class="menu-title-status">01 / CHOOSE YOUR PATH</span></div>
+  </div>
+</section>
+
+<section id="pause-menu" class="menu-overlay menu-dialog-overlay" role="dialog" aria-modal="true" aria-labelledby="menu-pause-heading" aria-hidden="true">
+  <div class="menu-dialog menu-pause-dialog">
+    <div class="menu-dialog-top"><span><span class="menu-live-dot"></span> SESSION SUSPENDED</span><span>FIGUTRON / 0.2.0</span></div>
+    <div class="menu-dialog-body">
+      <div class="menu-eyebrow"><span></span> ARENA PROTOCOL <span></span></div>
+      <h2 id="menu-pause-heading" class="menu-dialog-title">PAUSED<span>.</span></h2>
+      <p class="menu-dialog-sub">Take a breath. The arena will wait.</p>
+      <div class="menu-pause-actions">
+        <button id="menu-resume" class="menu-button menu-button-primary" type="button"><span>RESUME</span><kbd>ESC</kbd></button>
+        <button id="menu-restart" class="menu-button menu-button-secondary" type="button"><span>RESTART RUN</span><kbd>R</kbd></button>
+        <button id="menu-mute" class="menu-button menu-button-secondary" type="button"><span id="menu-mute-label">MUTE</span><kbd>M</kbd></button>
+      </div>
+      <button id="menu-pause-help" class="menu-text-button" type="button">CONTROLS &amp; FIELD GUIDE <span aria-hidden="true">↗</span></button>
+    </div>
+    <div class="menu-build"><div class="menu-build-heading"><span>YOUR BUILD</span><span>ITEMS COLLECTED</span></div><ul id="pause-build"><li>No items collected yet</li></ul></div>
+  </div>
+</section>
+
+<section id="help-overlay" class="menu-overlay menu-dialog-overlay" role="dialog" aria-modal="true" aria-labelledby="menu-help-heading" aria-hidden="true">
+  <div class="menu-dialog menu-help-dialog">
+    <div class="menu-dialog-top"><span><span class="menu-live-dot"></span> FIELD GUIDE / 01</span><span>FIGUTRON / 0.2.0</span></div>
+    <div class="menu-help-body">
+      <div class="menu-help-header"><div><div class="menu-eyebrow"><span></span> KNOW THE ARENA</div><h2 id="menu-help-heading" class="menu-dialog-title">HOW TO PLAY<span>.</span></h2></div><button id="menu-help-back" class="menu-button menu-button-secondary menu-back" type="button">BACK <kbd>ESC</kbd></button></div>
+      <div class="menu-help-grid">
+        <div class="menu-help-column"><h3>01 <span>CONTROLS</span></h3><dl class="menu-controls"><div><dt>MOVE</dt><dd><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dd></div><div><dt>AIM</dt><dd>MOUSE</dd></div><div><dt>FIRE</dt><dd>HOLD LMB <span class="menu-or">/</span> <kbd>SPACE</kbd></dd></div><div><dt>WEAPON MODE</dt><dd><kbd>Q</kbd> LETHAL / NON-LETHAL</dd></div><div><dt>MUTE</dt><dd><kbd>M</kbd></dd></div><div><dt>PAUSE</dt><dd><kbd>ESC</kbd></dd></div></dl></div>
+        <div class="menu-help-column menu-help-rules"><h3>02 <span>THE CHOICE</span></h3><ul><li><span class="menu-rule-symbol menu-mercy">✚</span><p><strong>SPARE TO SURVIVE</strong>Spared enemies drop green Mercy orbs that heal you.</p></li><li><span class="menu-rule-symbol menu-overdrive">↗</span><p><strong>KILL TO MOVE FASTER</strong>Killed enemies drop red Overdrive orbs that speed you up.</p></li><li><span class="menu-rule-symbol">◈</span><p><strong>YOUR ENDING IS EARNED</strong>Bosses end the run with an ending based on your spare / kill ratio.</p></li><li><span class="menu-rule-symbol">◇</span><p><strong>BUILD YOUR RUN</strong>Item rooms let you pick one of two items.</p></li></ul></div>
+      </div>
+    </div>
+    <div class="menu-help-footer">EVERY CONTACT IS A CHOICE <span>///</span> EVERY CHOICE HAS A COST</div>
+  </div>
+</section>
+
       <div id="transition-overlay" aria-hidden="true"></div>
     </main>
     <script type="module" src="./game.js"></script>

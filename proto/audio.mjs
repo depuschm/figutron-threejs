@@ -17,6 +17,8 @@ export function unlockAudio() {
   startAmbient();
 }
 
+export function isMuted() { return muted; }
+
 export function toggleMute() {
   muted = !muted;
   if (master) master.gain.value = muted ? 0 : 0.5;

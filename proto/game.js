@@ -27,7 +27,8 @@ import {
   OVERDRIVE_SPEED_MULT,
 } from './game-rules.mjs';
 import { generateMap } from './map-gen.mjs';
-import { sfx, unlockAudio, toggleMute } from './audio.mjs';
+import { sfx, unlockAudio, toggleMute, isMuted as audioIsMuted } from './audio.mjs';
+import { initMenu } from './menu.mjs';
 
 const ARENA_SIZE = 20;
 const PLAYER_SPEED = 5.2;
@@ -865,6 +866,7 @@ function checkDrops() {
 function showVictory() {
   if (won) return;
   won = true;
+  menu.setRunning(false);
   sfx.win();
   keys.clear();
   const ending = endingFor(kills, spares);
@@ -1125,6 +1127,7 @@ function damagePlayer() {
 
 function triggerGameOver() {
   gameOver = true;
+  menu.setRunning(false);
   sfx.lose();
   keys.clear();
   cancelAnimationFrame(frameId);
@@ -1323,6 +1326,7 @@ function updateStats() {
 function animate() {
   frameId = requestAnimationFrame(animate);
   const delta = Math.min(clock.getDelta(), 0.1);
+  if (menu.isOpen()) { renderer.render(scene, camera); return; }
   elapsed += delta;
   dustMotes.update(elapsed);
   groundFog.update(elapsed);
@@ -1384,6 +1388,16 @@ window.__figutronDebug = {
   counts: () => ({ kills, spares }),
   loadRoom,
 };
+
+const menu = initMenu({
+  onStart: () => { unlockAudio(); keys.clear(); firing = false; clock.getDelta(); },
+  onResume: () => { keys.clear(); firing = false; clock.getDelta(); },
+  onRestart: () => window.location.reload(),
+  onToggleMute: () => toggleMute(),
+  getBuildList: () => ownedItems.map(id => ITEMS[id].name),
+  isMuted: () => audioIsMuted(),
+});
+menu.showTitle();
 
 loadAssets();
 loadRoom(currentRoomId);
