@@ -87,6 +87,39 @@ const DROP_KINDS = {
 const drops = [];
 const sporeShots = [];
 const obstacles = [];
+const particles = [];
+const particleGeo = new THREE.SphereGeometry(0.08, 6, 5);
+
+function burst(position, color, count = 10, speed = 4, life = 0.45, y = 0.6) {
+  for (let i = 0; i < count; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const up = 1 + Math.random() * 2.5;
+    const mesh = new THREE.Mesh(particleGeo, new THREE.MeshBasicMaterial({ color, transparent: true }));
+    mesh.position.set(position.x, y, position.z);
+    const sp = speed * (0.4 + Math.random() * 0.8);
+    scene.add(mesh);
+    particles.push({ mesh, vx: Math.cos(a) * sp, vy: up, vz: Math.sin(a) * sp, age: 0, life: life * (0.7 + Math.random() * 0.6) });
+  }
+}
+
+function updateParticles(delta) {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const q = particles[i];
+    q.age += delta;
+    q.vy -= 9 * delta;
+    q.mesh.position.x += q.vx * delta;
+    q.mesh.position.y = Math.max(0.05, q.mesh.position.y + q.vy * delta);
+    q.mesh.position.z += q.vz * delta;
+    const t = q.age / q.life;
+    q.mesh.material.opacity = Math.max(0, 1 - t);
+    q.mesh.scale.setScalar(Math.max(0.05, 1 - t * 0.6));
+    if (t >= 1) {
+      scene.remove(q.mesh);
+      q.mesh.material.dispose();
+      particles.splice(i, 1);
+    }
+  }
+}
 const OBSTACLE_RADIUS = 0.9;
 const SPORE_TINT = '#c8ff4a';
 const SPORE_CHARGE_TIME = 0.7;
@@ -769,6 +802,7 @@ function damagePlayer() {
   invulnerableUntil = result.invulnerableUntil;
   startFlash(playerVisual, '#ff0000', DAMAGE_FLASH_SECONDS);
   addShake(0.35, 0.25);
+  burst(player.position, '#ff4455', 12, 4.5, 0.5, 0.7);
   updateHp();
   if (playerHp <= 0) triggerGameOver();
 }
@@ -806,7 +840,9 @@ function shoot() {
   proj.position.y = 0.5;
   const aim = aimDirection(player.position, aimPoint, { x: Math.sin(player.rotation.y), z: Math.cos(player.rotation.y) });
   const targetDir = new THREE.Vector3(aim.x, 0, aim.z);
+  proj.add(new THREE.PointLight(weaponMode === 'lethal' ? '#ff4444' : '#54dfd1', 2.2, 3.5));
   scene.add(proj);
+  burst({ x: proj.position.x + targetDir.x * 0.6, z: proj.position.z + targetDir.z * 0.6 }, weaponMode === 'lethal' ? '#ff8866' : '#8ff5ea', 3, 2.2, 0.18, 0.5);
   projectiles.push({ mesh: proj, dir: targetDir, age: 0 });
 }
 
@@ -840,6 +876,10 @@ function update(delta) {
     if (!e.root.parent) return;
     updateFlash(e);
     updateKnockback(e, delta);
+    if (e.removeAt !== null) {
+      const left = Math.max(0, e.removeAt - elapsed) / KNOCKBACK_SECONDS;
+      e.root.scale.setScalar(Math.max(0.05, left) * (e.state.scale || 1));
+    }
     if (e.removeAt !== null && elapsed >= e.removeAt) {
       endFlash(e);
       roomGroup.remove(e.root);
@@ -872,6 +912,9 @@ function update(delta) {
   });
 
   updateFlash(playerVisual);
+  updateParticles(delta);
+  const blinking = elapsed < invulnerableUntil && playerHp > 0;
+  playerVisual.model.visible = !blinking || Math.floor(elapsed * 14) % 2 === 0;
   checkContactDamage();
   checkPickup();
   checkDrops();
@@ -893,6 +936,7 @@ function update(delta) {
           tintModel(e.model, SPARE_COLOR);
           spares++;
         }
+        burst(e.root.position, outcome === 'killed' ? '#ff6578' : SPARE_COLOR, outcome === 'killed' ? 16 : 10, outcome === 'killed' ? 5 : 3);
         spawnDrop(rollDrop(outcome), e.root.position);
         startFlash(e, '#ffffff', HIT_FLASH_SECONDS);
         startKnockback(e, p.mesh.position, p.dir);
