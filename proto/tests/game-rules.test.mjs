@@ -23,6 +23,8 @@ import {
   dashReadiness,
   nextCombo,
   comboLabel,
+  followerFromSpare,
+  orbitSlot,
 } from '../game-rules.mjs';
 
 test('movement stays inside the arena boundary', () => {
@@ -176,4 +178,16 @@ test('pierce and glide items stack on stats', () => {
   assert.equal(a.pierce, 2);
   assert.ok(applyItem(BASE_STATS, 'glide').dashCdMult < 1);
   assert.ok(tryDash(5, 0, 0.5).nextDashAt - 5 < 1.1);
+});
+
+test('followers join on spare up to a cap', () => {
+  assert.equal(followerFromSpare(() => 0, 0), true);
+  assert.equal(followerFromSpare(() => 0, 3), false);
+  assert.equal(followerFromSpare(() => 0.99, 0), false);
+});
+
+test('orbit slots are spaced evenly at the given radius', () => {
+  const a = orbitSlot(0, 2, 0, 2), b = orbitSlot(1, 2, 0, 2);
+  assert.ok(Math.abs(Math.hypot(a.x, a.z) - 2) < 1e-9);
+  assert.ok(Math.abs(a.x + b.x) < 1e-9 && Math.abs(a.z + b.z) < 1e-9);
 });

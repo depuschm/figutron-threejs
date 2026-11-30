@@ -195,3 +195,6 @@ body.low-hp .vignette { animation: lowHp 1s ease-in-out infinite; }
 .boss-card.show { animation: bossCard 2.6s ease-out; }
 @keyframes bossCard { 0% { opacity: 0; transform: scale(1.25); letter-spacing: .6em; } 15% { opacity: 1; transform: scale(1); } 75% { opacity: 1; } 100% { opacity: 0; transform: scale(.97); } }
 @media (prefers-reduced-motion: reduce) { .boss-card.show { animation: none; opacity: 1; } }
+
+.allies { position: absolute; z-index: 3; left: 50%; bottom: 96px; transform: translateX(-50%); color: #8dffb8; font: 9px 'DM Mono', monospace; letter-spacing: .22em; opacity: 0; transition: opacity .4s; text-shadow: 0 0 10px rgba(100, 232, 162, .5); }
+.allies.visible { opacity: 1; }

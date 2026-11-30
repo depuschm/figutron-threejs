@@ -24,6 +24,10 @@ import {
   pickItemChoices,
   BOSS_MAX_HP,
   bossPhase,
+  followerFromSpare,
+  orbitSlot,
+  FOLLOWER_FIRE_INTERVAL,
+  FOLLOWER_RANGE,
   tryDash,
   dashReadiness,
   DASH_SECONDS,
@@ -1249,6 +1253,61 @@ let dashDir = new THREE.Vector3(0, 0, -1);
 let combo = 0;
 let comboAt = -99;
 const comboEl = document.querySelector('#combo');
+const followers = [];
+const followerLabel = document.querySelector('#followers');
+
+function addFollower(fromEnemy) {
+  const color = fromEnemy.kind === 'spore' ? '#b8ff66' : fromEnemy.kind === 'glowbat' ? '#7fe9ff' : '#64e8a2';
+  const g = new THREE.Group();
+  const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.2, 0), new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 1.8, flatShading: true }));
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.025, 6, 20), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.7 }));
+  ring.rotation.x = Math.PI / 2;
+  g.add(core, ring);
+  g.add(new THREE.PointLight(color, 2, 4));
+  g.position.set(fromEnemy.root.position.x, 0.9, fromEnemy.root.position.z);
+  scene.add(g);
+  followers.push({ mesh: g, core, ring, nextShotAt: elapsed + 0.8, color, kind: fromEnemy.kind });
+  burst(fromEnemy.root.position, color, 18, 4.5, 0.7, 0.9);
+  sfx.item();
+  showToast('FOLLOWER JOINED · ' + fromEnemy.kind.toUpperCase());
+  refreshFollowerLabel();
+}
+
+function refreshFollowerLabel() {
+  if (followerLabel) {
+    followerLabel.textContent = followers.length ? 'ALLIES · ' + '◆'.repeat(followers.length) : '';
+    followerLabel.classList.toggle('visible', followers.length > 0);
+  }
+}
+
+function updateFollowers(delta) {
+  followers.forEach((f, i) => {
+    const slot = orbitSlot(i, followers.length, elapsed, 1.7);
+    const tx = player.position.x + slot.x, tz = player.position.z + slot.z;
+    f.mesh.position.x += (tx - f.mesh.position.x) * Math.min(1, delta * 6);
+    f.mesh.position.z += (tz - f.mesh.position.z) * Math.min(1, delta * 6);
+    f.mesh.position.y = 0.9 + Math.sin(elapsed * 3 + i) * 0.1;
+    f.core.rotation.y += delta * 3;
+    f.ring.rotation.z += delta * 2;
+    if (elapsed >= f.nextShotAt) {
+      let target = null, best = FOLLOWER_RANGE;
+      enemies.forEach(e => {
+        if (e.status !== 'active') return;
+        const d = planarDistance(f.mesh.position, e.root.position);
+        if (d < best) { best = d; target = e; }
+      });
+      if (target) {
+        const dir = aimDirection(f.mesh.position, target.root.position);
+        const proj = new THREE.Mesh(projGeo, new THREE.MeshBasicMaterial({ color: f.color }));
+        proj.scale.setScalar(0.7);
+        proj.position.set(f.mesh.position.x, 0.5, f.mesh.position.z);
+        scene.add(proj);
+        projectiles.push({ mesh: proj, dir: new THREE.Vector3(dir.x, 0, dir.z), age: 0, damage: 1, mode: weaponMode, pierce: 0, hitSet: new Set(), ally: true });
+        f.nextShotAt = elapsed + FOLLOWER_FIRE_INTERVAL;
+      } else f.nextShotAt = elapsed + 0.3;
+    }
+  });
+}
 const hurtFlash = document.querySelector('#hurt-flash');
 const aimKeys = new Set();
 const dashRing = new THREE.Mesh(
@@ -1515,6 +1574,7 @@ function update(delta) {
   updateFlash(playerVisual);
   animatePlayerBot();
   updateParticles(delta);
+  updateFollowers(delta);
   const blinking = elapsed < invulnerableUntil && playerHp > 0;
   playerVisual.model.visible = !blinking || Math.floor(elapsed * 14) % 2 === 0;
   checkContactDamage();
@@ -1581,6 +1641,7 @@ function update(delta) {
           spares++;
           registerResolve();
           sfx.spare();
+          if (followerFromSpare(Math.random, followers.length) && e.kind !== 'boss') addFollower(e);
         }
         burst(e.root.position, outcome === 'killed' ? '#ff6578' : SPARE_COLOR, outcome === 'killed' ? 16 : 10, outcome === 'killed' ? 5 : 3);
         spawnDrop(rollDrop(outcome), e.root.position);
@@ -1700,6 +1761,8 @@ window.__figutronDebug = {
   get obstacles() { return obstacles; },
   get aimPoint() { return aimPoint; },
   get stats() { return playerStats; },
+  get followers() { return followers; },
+  addFollower,
   get attachedParts() { return attachedParts; },
   attachPart,
   get projectiles() { return projectiles; },

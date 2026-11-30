@@ -163,3 +163,19 @@ export function comboLabel(c) {
   if (c >= 3) return 'COMBO';
   return '';
 }
+
+// ---- Followers (spared enemies can join you) ----
+export const MAX_FOLLOWERS = 3;
+export const FOLLOWER_CHANCE = 0.45;
+export const FOLLOWER_FIRE_INTERVAL = 1.1;
+export const FOLLOWER_RANGE = 7;
+
+export function followerFromSpare(random = Math.random, current = 0, chance = FOLLOWER_CHANCE, max = MAX_FOLLOWERS) {
+  return current < max && random() < chance;
+}
+
+// Orbit slot position around the player for follower i of n at time t.
+export function orbitSlot(i, n, t, radius = 1.7, speed = 1.4) {
+  const a = (i / Math.max(1, n)) * Math.PI * 2 + t * speed;
+  return { x: Math.cos(a) * radius, z: Math.sin(a) * radius };
+}
