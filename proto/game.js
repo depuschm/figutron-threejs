@@ -269,6 +269,79 @@ function buildPlayerBot() {
   return bot;
 }
 
+const PART_BUILDERS = {
+  spread(bot, mats) {
+    [-1, 1].forEach(side => {
+      const pod = new THREE.Group();
+      pod.position.set(side * 0.52, 0.72, 0.08);
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.42, 10), mats.dark);
+      body.rotation.x = Math.PI / 2; body.position.z = 0.18; pod.add(body);
+      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 8), mats.orange);
+      tip.position.z = 0.4; pod.add(tip);
+      pod.rotation.y = side * 0.18;
+      bot.add(pod);
+    });
+  },
+  heavy(bot, mats) {
+    [-1, 1].forEach(side => {
+      const plate = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.2, 0.42), mats.metal);
+      plate.position.set(side * 0.46, 0.98, 0); plate.rotation.z = side * -0.25; bot.add(plate);
+      const rim = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.05, 0.44), mats.orange);
+      rim.position.set(side * 0.46, 1.09, 0); rim.rotation.z = side * -0.25; bot.add(rim);
+    });
+    const gun = bot.getObjectByName('gun'); if (gun) gun.scale.setScalar(1.3);
+  },
+  rapid(bot, mats) {
+    const gun = bot.getObjectByName('gun'); if (!gun) return;
+    [0.12, 0.26, 0.4].forEach(z => {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.025, 6, 14), mats.glow);
+      ring.position.z = z; gun.add(ring);
+    });
+  },
+  boots(bot, mats) {
+    [-1, 1].forEach(side => {
+      const noz = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 0.22, 10), mats.dark);
+      noz.position.set(side * 0.22, 0.2, -0.22); bot.add(noz);
+      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.3, 8), mats.glow);
+      flame.position.set(side * 0.22, 0.04, -0.22); flame.rotation.x = Math.PI; flame.name = 'thrust'; bot.add(flame);
+    });
+  },
+  pierce(bot, mats) {
+    const gun = bot.getObjectByName('gun'); if (!gun) return;
+    const lance = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.55, 8), mats.glow);
+    lance.rotation.x = Math.PI / 2; lance.position.z = 0.78; gun.add(lance);
+  },
+  glide(bot, mats) {
+    [-1, 1].forEach(side => {
+      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.04, 0.3), mats.glow);
+      fin.position.set(side * 0.42, 0.95, -0.28); fin.rotation.set(0.2, side * 0.5, side * -0.35); bot.add(fin);
+    });
+  },
+  repair(bot, mats) {
+    const a = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.08, 0.05), mats.green);
+    const b = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.28, 0.05), mats.green);
+    [a, b].forEach(m => { m.position.set(0, 0.78, -0.3); bot.add(m); });
+  },
+};
+const partMats = {
+  dark: new THREE.MeshStandardMaterial({ color: '#10262c', metalness: 0.6, roughness: 0.45 }),
+  metal: new THREE.MeshStandardMaterial({ color: '#3aa7ab', metalness: 0.6, roughness: 0.35, emissive: '#06302f' }),
+  glow: new THREE.MeshStandardMaterial({ color: '#9ffff2', emissive: '#54dfd1', emissiveIntensity: 2.4 }),
+  orange: new THREE.MeshStandardMaterial({ color: '#ffb36b', emissive: '#ff7a2a', emissiveIntensity: 2 }),
+  green: new THREE.MeshStandardMaterial({ color: '#8dffb8', emissive: '#44ff88', emissiveIntensity: 1.8 }),
+};
+const attachedParts = [];
+function attachPart(id) {
+  const build = PART_BUILDERS[id];
+  if (!build) return;
+  build(playerVisual.model, partMats);
+  attachedParts.push(id);
+  playerVisual.model.traverse(c => { if (c.isMesh) c.castShadow = true; });
+  playerVisual.model.scale.setScalar(Math.min(1.5, 1.25 + attachedParts.length * 0.04));
+  const snap = playerVisual.model.getObjectByName('hoverRing');
+  burst(player.position, '#ffffff', 14, 4, 0.5, 0.9);
+}
+
 const playerFallback = buildPlayerBot();
 player.add(playerFallback);
 const playerVisual = { model: playerFallback, flash: null };
@@ -563,6 +636,7 @@ function checkPedestals() {
   if (taken.id === 'repair') { playerHp = Math.min(MAX_HP, playerHp + 2); updateHp(); }
   else playerStats = applyItem(playerStats, taken.id);
   ownedItems.push(taken.id);
+  attachPart(taken.id);
   buildLabel.textContent = 'BUILD · ' + ownedItems.map(id => ITEMS[id].name).join(' · ');
   buildLabel.classList.add('visible');
   sfx.item();
@@ -1626,6 +1700,8 @@ window.__figutronDebug = {
   get obstacles() { return obstacles; },
   get aimPoint() { return aimPoint; },
   get stats() { return playerStats; },
+  get attachedParts() { return attachedParts; },
+  attachPart,
   get projectiles() { return projectiles; },
   get combo() { return combo; },
   doDash,
