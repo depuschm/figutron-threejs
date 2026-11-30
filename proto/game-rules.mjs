@@ -67,3 +67,17 @@ export function endingFor(kills, spares) {
     ? { id: 'warden', title: 'WARDEN', blurb: 'You chose mercy more often than not.' }
     : { id: 'hunter', title: 'HUNTER', blurb: 'You cut down more than you spared.' };
 }
+
+export const FIRE_COOLDOWN = 0.22;
+
+// Cooldown gate: returns the next allowed fire time, or null if still cooling down.
+export function tryFire(now, nextFireAt, cooldown = FIRE_COOLDOWN) {
+  return now >= nextFireAt ? now + cooldown : null;
+}
+
+// Unit direction on the ground plane from a source to an aim point; falls back to `fallback` if they coincide.
+export function aimDirection(from, to, fallback = { x: 0, z: -1 }) {
+  const dx = to.x - from.x, dz = to.z - from.z;
+  const len = Math.hypot(dx, dz);
+  return len < 1e-6 ? fallback : { x: dx / len, z: dz / len };
+}

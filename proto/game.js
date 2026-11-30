@@ -11,6 +11,8 @@ import {
   rollDrop,
   endingFor,
   OVERDRIVE_SECONDS,
+  tryFire,
+  aimDirection,
   OVERDRIVE_SPEED_MULT,
 } from './game-rules.mjs';
 import { generateMap } from './map-gen.mjs';
@@ -649,7 +651,39 @@ function renderMinimap() {
 }
 
 const projectiles = [];
-const projGeo = new THREE.SphereGeometry(0.1, 8, 8);
+const mouseNdc = new THREE.Vector2(0, 0);
+const aimPoint = new THREE.Vector3(0, 0, -5);
+const aimRaycaster = new THREE.Raycaster();
+const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+let hasMouseAim = false;
+let firing = false;
+let nextFireAt = 0;
+let shakeUntil = 0;
+let shakeMag = 0;
+const reticle = new THREE.Mesh(
+  new THREE.RingGeometry(0.28, 0.36, 28),
+  new THREE.MeshBasicMaterial({ color: '#54dfd1', transparent: true, opacity: 0.85, depthTest: false }),
+);
+reticle.rotation.x = -Math.PI / 2;
+reticle.renderOrder = 10;
+scene.add(reticle);
+
+function updateAim() {
+  aimRaycaster.setFromCamera(mouseNdc, camera);
+  const hit = aimRaycaster.ray.intersectPlane(groundPlane, aimPoint);
+  if (hit) {
+    aimPoint.x = clamp(aimPoint.x, -9.5, 9.5);
+    aimPoint.z = clamp(aimPoint.z, -9.5, 9.5);
+  }
+  reticle.position.set(aimPoint.x, 0.05, aimPoint.z);
+  reticle.material.color.set(weaponMode === 'lethal' ? '#ff6578' : '#54dfd1');
+}
+
+function addShake(mag, seconds) {
+  shakeMag = Math.max(shakeMag, mag);
+  shakeUntil = Math.max(shakeUntil, elapsed + seconds);
+}
+const projGeo = new THREE.SphereGeometry(0.17, 10, 10);
 const projMat = new THREE.MeshBasicMaterial({ color: '#ff4444' });
 
 let weaponMode = 'lethal';
@@ -734,6 +768,7 @@ function damagePlayer() {
   playerHp = result.hp;
   invulnerableUntil = result.invulnerableUntil;
   startFlash(playerVisual, '#ff0000', DAMAGE_FLASH_SECONDS);
+  addShake(0.35, 0.25);
   updateHp();
   if (playerHp <= 0) triggerGameOver();
 }
@@ -762,19 +797,15 @@ function toggleWeaponMode() {
 }
 
 function shoot() {
-  if (gameOver || won) return;
+  if (gameOver || won || transitioning) return;
+  const next = tryFire(elapsed, nextFireAt);
+  if (next === null) return;
+  nextFireAt = next;
   const proj = new THREE.Mesh(projGeo, projMat.clone());
   proj.position.copy(player.position);
   proj.position.y = 0.5;
-  let targetDir = new THREE.Vector3(0, 0, -1);
-  let minDist = Infinity;
-  let nearest = null;
-  enemies.forEach(e => {
-    if (e.status !== 'active') return;
-    const d = e.root.position.distanceTo(player.position);
-    if (d < minDist) { minDist = d; nearest = e; }
-  });
-  if (nearest) targetDir.subVectors(nearest.root.position, player.position).normalize();
+  const aim = aimDirection(player.position, aimPoint, { x: Math.sin(player.rotation.y), z: Math.cos(player.rotation.y) });
+  const targetDir = new THREE.Vector3(aim.x, 0, aim.z);
   scene.add(proj);
   projectiles.push({ mesh: proj, dir: targetDir, age: 0 });
 }
@@ -791,10 +822,18 @@ function update(delta) {
     const resolved = { x: moved.x, z: moved.z };
     pushOutOfObstacles(resolved, 0.35);
     player.position.set(resolved.x, 0, resolved.z);
-    player.rotation.y = Math.atan2(moveDir.x, moveDir.z);
   }
+  updateAim();
+  const faceDir = aimDirection(player.position, aimPoint, null);
+  if (faceDir) player.rotation.y = Math.atan2(faceDir.x, faceDir.z);
+  if (firing) shoot();
   const camTarget = new THREE.Vector3(player.position.x, 12, player.position.z + 8);
   camera.position.lerp(camTarget, 0.1);
+  if (elapsed < shakeUntil) {
+    const k = shakeMag * ((shakeUntil - elapsed) / 0.25);
+    camera.position.x += (Math.random() - 0.5) * k;
+    camera.position.z += (Math.random() - 0.5) * k;
+  } else shakeMag = 0;
   camera.lookAt(player.position);
 
   enemies.forEach(e => {
@@ -849,6 +888,7 @@ function update(delta) {
         if (outcome === 'killed') {
           e.removeAt = elapsed + KNOCKBACK_SECONDS;
           kills++;
+          addShake(0.22, 0.2);
         } else {
           tintModel(e.model, SPARE_COLOR);
           spares++;
@@ -911,10 +951,20 @@ window.addEventListener('keydown', e => {
   }
   keys.add(k);
   if (k === 'q') toggleWeaponMode();
-  if (e.key === ' ') { e.preventDefault(); shoot(); }
+  if (e.key === ' ') { e.preventDefault(); firing = true; shoot(); }
 });
-window.addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
-mount.addEventListener('click', shoot);
+window.addEventListener('keyup', e => {
+  keys.delete(e.key.toLowerCase());
+  if (e.key === ' ') firing = false;
+});
+window.addEventListener('mousemove', e => {
+  mouseNdc.x = (e.clientX / window.innerWidth) * 2 - 1;
+  mouseNdc.y = -(e.clientY / window.innerHeight) * 2 + 1;
+  hasMouseAim = true;
+});
+mount.addEventListener('mousedown', e => { if (e.button === 0) { firing = true; shoot(); } });
+window.addEventListener('mouseup', e => { if (e.button === 0) firing = false; });
+window.addEventListener('blur', () => { firing = false; });
 modeButton.addEventListener('click', () => {
   if (gameOver) return;
   toggleWeaponMode();
@@ -934,6 +984,8 @@ window.__figutronDebug = {
   get drops() { return drops; },
   get sporeShots() { return sporeShots; },
   get obstacles() { return obstacles; },
+  get aimPoint() { return aimPoint; },
+  setAim: (x, z) => { aimPoint.set(x, 0, z); },
   showVictory,
   stats: () => ({ kills, spares }),
   loadRoom,

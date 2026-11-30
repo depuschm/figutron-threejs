@@ -11,6 +11,8 @@ import {
   resolveEnemyHit,
   rollDrop,
   endingFor,
+  tryFire,
+  aimDirection,
 } from '../game-rules.mjs';
 
 test('movement stays inside the arena boundary', () => {
@@ -92,4 +94,16 @@ test('endings depend on the spare/kill ratio', () => {
   assert.equal(endingFor(5, 0).id, 'executioner');
   assert.equal(endingFor(2, 3).id, 'warden');
   assert.equal(endingFor(4, 1).id, 'hunter');
+});
+
+test('fire cooldown gates shots', () => {
+  assert.equal(tryFire(1.0, 1.0, 0.2), 1.2);
+  assert.equal(tryFire(1.1, 1.2, 0.2), null);
+  assert.equal(tryFire(1.25, 1.2, 0.2), 1.45);
+});
+
+test('aim direction is a unit vector with a fallback', () => {
+  const d = aimDirection({ x: 0, z: 0 }, { x: 3, z: 4 });
+  assert.ok(Math.abs(d.x - 0.6) < 1e-9 && Math.abs(d.z - 0.8) < 1e-9);
+  assert.deepEqual(aimDirection({ x: 1, z: 1 }, { x: 1, z: 1 }), { x: 0, z: -1 });
 });
