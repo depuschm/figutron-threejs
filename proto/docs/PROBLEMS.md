@@ -13,7 +13,7 @@
 **Symptom:** After a lethal kill, a black blob stays behind in the scene.  
 **Suggested fix:** Traverse all children of `e.root` and dispose geometries/materials before removing.
 
-### [P-03] No win screen / run-end state
+### [P-03] ✅ FIXED (2026-11-30) — No win screen / run-end state
 **Symptom:** Toast fires but no prominent end-of-run overlay.  
 **Suggested fix:** Add a full mission-complete overlay similar to SYSTEM FAILURE.
 
