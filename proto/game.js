@@ -34,6 +34,7 @@ import {
 } from './game-rules.mjs';
 import { generateMap } from './map-gen.mjs';
 import { sfx, unlockAudio, toggleMute, isMuted as audioIsMuted } from './audio.mjs';
+import { initMusic, setMusicState } from './music.mjs';
 import { initMenu } from './menu.mjs';
 import { buildRoomShell } from './assets/cave_shell/shell.mjs';
 import { biomeForRoom, applyBiome, lerpBiome } from './biomes.mjs';
@@ -763,6 +764,19 @@ function loadRoom(roomId, entry = null) {
 function unlockDoors() {
   doorsUnlocked = true;
   doors.forEach(door => { door.strip.visible = true; });
+}
+
+function unlockGameAudio() {
+  const graph = unlockAudio();
+  if (graph) initMusic(graph.ctx, graph.master);
+}
+
+function pushMusicState() {
+  const room = roomsById.get(currentRoomId);
+  if (!room) return;
+  const active = enemies.some(e => e.status === 'active');
+  const id = room.type === 'Boss' ? 'boss' : (activeBiome ? activeBiome.id : 'fungal');
+  setMusicState({ biome: id, intensity: !active ? 0.25 : room.type === 'Boss' ? 1 : 0.7 });
 }
 
 function transitionToRoom(roomId, entry) {
@@ -1498,6 +1512,7 @@ function updateStats() {
   remainingLabel.textContent = remaining.toString().padStart(2, '0');
   killLabel.textContent = kills.toString().padStart(2, '0');
   spareLabel.textContent = spares.toString().padStart(2, '0');
+  pushMusicState();
   if (remaining === 0 && !doorsUnlocked) {
     unlockDoors();
     const isBoss = roomsById.get(currentRoomId).type === 'Boss';
@@ -1524,10 +1539,10 @@ function animate() {
 }
 
 window.addEventListener('keydown', e => {
-  unlockAudio();
+  unlockGameAudio();
   const k = e.key.toLowerCase();
   if (e.key === 'Shift') { doDash(); return; }
-  if (k === 'm') { showToast(toggleMute() ? 'SOUND OFF' : 'SOUND ON'); return; }
+  if (k === 'm') { const muted = toggleMute(); setMusicState({ muted }); showToast(muted ? 'SOUND OFF' : 'SOUND ON'); return; }
   if (gameOver || won) {
     if (e.key === ' ') e.preventDefault();
     if (k === 'r') window.location.reload();
@@ -1548,7 +1563,7 @@ window.addEventListener('mousemove', e => {
 });
 mount.addEventListener('contextmenu', e => { e.preventDefault(); doDash(); });
 mount.addEventListener('mousedown', e => {
-  unlockAudio(); if (e.button === 0) { firing = true; shoot(); } });
+  unlockGameAudio(); if (e.button === 0) { firing = true; shoot(); } });
 window.addEventListener('mouseup', e => { if (e.button === 0) firing = false; });
 window.addEventListener('blur', () => { firing = false; });
 modeButton.addEventListener('click', () => {
@@ -1584,7 +1599,7 @@ window.__figutronDebug = {
 };
 
 const menu = initMenu({
-  onStart: () => { unlockAudio(); keys.clear(); firing = false; clock.getDelta(); },
+  onStart: () => { unlockGameAudio(); keys.clear(); firing = false; clock.getDelta(); },
   onResume: () => { keys.clear(); firing = false; clock.getDelta(); },
   onRestart: () => window.location.reload(),
   onToggleMute: () => toggleMute(),

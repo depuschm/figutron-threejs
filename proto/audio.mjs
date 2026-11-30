@@ -15,6 +15,7 @@ export function unlockAudio() {
   }
   if (ctx.state === 'suspended') ctx.resume();
   startAmbient();
+  return { ctx, master };
 }
 
 export function isMuted() { return muted; }
