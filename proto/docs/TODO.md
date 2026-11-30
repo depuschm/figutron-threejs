@@ -21,8 +21,12 @@
 - [x] Rewrote stale `visual-atmosphere` test to match the cave look (2026-11-30)
 - [x] Playtested boss room and end screen
 - [x] Spare/kill rewards, spore enemy, rock obstacles (fun pass v1)
-- [ ] Real boss with attack patterns/phases
-- [ ] Passive item pool (damage, fire rate, spread shot)
+- [x] Real boss with attack patterns/phases (Hollow Queen)
+- [x] Passive item pool (5 items)
+- [ ] More items (piercing, ricochet, orbiting shield) and synergies
+- [ ] Gamepad and keyboard-only aim
+- [ ] Daily/seed display
+- [ ] Unity port plan
 - [ ] Boss room: real boss enemy instead of 5 scaled-up contacts
 - [ ] More item types (currently only the +2 integrity repair orb)
 

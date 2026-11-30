@@ -29,3 +29,15 @@ Inspired by *Undertale*, every encounter offers a choice:
 - **Enemy variety.** *Cave-mite* chases. *Spore* (mushroom) keeps 4.5-7 units away, pulses, and fires an 8-shot spore ring every ~3.2s.
 - **Rooms.** Rock obstacles block the player, enemies and spore shots. Positions are seeded per room so they stay stable on re-entry.
 - **Balance.** 1s grace on room entry, softer enemy speed scaling per depth.
+
+
+## Fun pass v2 (2026-12-01)
+- **Controls:** mouse aim with reticle + aim line, hold LMB/Space to fire (cooldown), Shift/RMB dash (1.1s cooldown, 0.28s i-frames), Q lethal/non-lethal, M mute, Esc pause.
+- **Combo:** consecutive kills/spares within 3.5s build a combo (COMBO / ON FIRE / RAMPAGE / UNSTOPPABLE).
+- **Boss: The Hollow Queen.** 30 HP, 3 phases: spore rings; +summoned mites; +telegraphed charge and denser rings. Boss death clears spores and resolves minions.
+- **Enemies by depth:** mite (all), spore (depth 1+), glowbat dash (depth 2+), brute slam, 3 HP (depth 3+, max 1 per room).
+- **Items (item rooms, pick 1 of 2):** Repair Kit, Ion Boots, Rapid Coil, Spread Core, Heavy Rounds.
+- **Biomes by depth:** Fungal Grotto, Glass Caverns, Ossuary, Ember Fault, each with palette, lights, props, music.
+- **Audio:** synthesized SFX, cave ambience, adaptive procedural music per biome and combat intensity.
+- **Presentation:** title screen, pause menu, how-to-play, end screen with ratio-based endings.
+- **Tooling:** art/audio modules were built by parallel sub-agents and integrated here; generators are committed (`proto/generate_*.py`).

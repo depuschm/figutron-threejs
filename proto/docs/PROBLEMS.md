@@ -59,3 +59,11 @@
 
 ### [P-12] Cave-mite damage may be too harsh
 **Symptom:** lost 3 of 5 HP in a few seconds in the first combat room. Needs a balance pass.
+
+### QA pass 2026-12-01 (automated agent) — fixed
+- Weapon mode snapshotted per projectile; Q ignores key repeat.
+- Boss death clears hostile spores, counts minions as kills, grants 3s i-frames.
+- Enemy spawns spaced 1.8+ apart.
+- Rocks now block player shots too.
+- Room GPU resources disposed on room change (shared materials whitelisted).
+- Open: keyboard-only aiming; held movement cleared on room transition (by design).
