@@ -212,7 +212,7 @@ let enemyTemplate = null;
 let enemies = [];
 
 function applyEnemyModel(e, model) {
-  endFlash	e);
+  endFlash(e);
   e.root.remove(e.model);
   e.root.add(model);
   e.model = model;
