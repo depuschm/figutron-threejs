@@ -29,6 +29,7 @@ import {
 import { generateMap } from './map-gen.mjs';
 import { sfx, unlockAudio, toggleMute, isMuted as audioIsMuted } from './audio.mjs';
 import { initMenu } from './menu.mjs';
+import { ENEMY_DEFS, pickEnemyKinds, updateGlowbat, updateBrute, applyBruteDamage, disposeEnemyEffects } from './enemies.mjs';
 
 const ARENA_SIZE = 20;
 const PLAYER_SPEED = 5.2;
@@ -351,9 +352,30 @@ function loadAssets() {
     enemyTemplate = gltf.scene;
     enemies.forEach(e => { if (e.kind === 'mite') applyEnemyModel(e, prepareModel(enemyTemplate.clone())); });
   }, undefined, onAssetError('./assets/cave-mite-v2.glb'));
+
+  for (const kind of ['glowbat', 'brute']) {
+    loader.load(`./assets/${kind}.glb`, gltf => {
+      extraEnemyTemplates[kind] = gltf.scene;
+      enemies.forEach(e => {
+        if (e.kind === kind && e.root.parent) applyEnemyModel(e, prepareExtraEnemyModel(gltf.scene.clone()));
+      });
+    }, undefined, onAssetError(`./assets/${kind}.glb`));
+  }
 }
 
 let enemyTemplate = null;
+const extraEnemyTemplates = {};
+
+function prepareExtraEnemyModel(model) {
+  model.traverse(n => {
+    if (!n.isMesh) return;
+    n.castShadow = true;
+    n.receiveShadow = true;
+    n.material = Array.isArray(n.material) ? n.material.map(m => m.clone()) : n.material.clone();
+  });
+  model.position.set(0, 0, 0);
+  return model;
+}
 let enemies = [];
 
 function applyEnemyModel(e, model) {
@@ -393,7 +415,8 @@ function createEnemy(state, index) {
   }
   if (e.kind === 'spore') {
     loadMushroomAsset().then(t => { if (t && e.root.parent) applyEnemyModel(e, prepareModel(t.clone())); });
-  } else if (e.kind === 'mite' && enemyTemplate) applyEnemyModel(e, prepareModel(enemyTemplate.clone()));
+  } else if (extraEnemyTemplates[e.kind]) applyEnemyModel(e, prepareExtraEnemyModel(extraEnemyTemplates[e.kind].clone()));
+  else if (e.kind === 'mite' && enemyTemplate) applyEnemyModel(e, prepareModel(enemyTemplate.clone()));
   else if (e.status === 'spared') tintModel(fallbackMesh, SPARE_COLOR);
   return e;
 }
@@ -457,11 +480,14 @@ function createRoomEnemyStates(room, entry) {
     return [{ x: 0, z: -4.5, status: 'active', kind: 'boss', speed: ENEMY_SPEED * 0.85, scale: 3, hp: BOSS_MAX_HP }];
   }
   if (room.type !== 'Normal') return [];
-  const count = Math.min(MAX_ROOM_ENEMIES, 2 + room.depth);
-  const spores = room.depth >= 1 ? Math.min(2, Math.floor(count / 3) + (Math.random() < 0.4 ? 1 : 0)) : 0;
-  return Array.from({ length: count }, (_, i) => {
-    const spore = i < spores;
-    return { ...randomSpawnPoint(entry, 7, room), status: 'active', kind: spore ? 'spore' : 'mite', speed: spore ? SPORE_MOVE_SPEED : speed, scale: spore ? 1.7 : 1 };
+  return pickEnemyKinds(room, Math.random).map(kind => {
+    const def = ENEMY_DEFS[kind];
+    return {
+      ...randomSpawnPoint(entry, 7, room), status: 'active', kind,
+      speed: def?.speed ?? (kind === 'spore' ? SPORE_MOVE_SPEED : speed),
+      scale: def?.scale ?? (kind === 'spore' ? 1.7 : 1),
+      hp: def?.hp ?? 1,
+    };
   });
 }
 
@@ -638,6 +664,7 @@ function buildObstacles(room) {
 }
 
 function loadRoom(roomId, entry = null) {
+  enemies.forEach(e => disposeEnemyEffects(e, scene));
   if (roomGroup) scene.remove(roomGroup);
   projectiles.forEach(p => scene.remove(p.mesh));
   projectiles.length = 0;
@@ -1107,7 +1134,7 @@ function updateHp() {
 function checkContactDamage() {
   if (elapsed - roomEnteredAt < ROOM_ENTRY_GRACE) return;
   const touching = enemies.some(e =>
-    e.status === 'active' && e.kind !== 'spore' && planarDistance(player.position, e.root.position) < (e.kind === 'boss' ? CONTACT_RANGE * 2.2 : CONTACT_RANGE));
+    e.status === 'active' && !['spore', 'glowbat', 'brute'].includes(e.kind) && planarDistance(player.position, e.root.position) < (e.kind === 'boss' ? CONTACT_RANGE * 2.2 : CONTACT_RANGE));
   if (!touching) return;
   damagePlayer();
 }
@@ -1205,6 +1232,7 @@ function update(delta) {
       e.root.scale.setScalar(Math.max(0.05, left) * (e.state.scale || 1));
     }
     if (e.removeAt !== null && elapsed >= e.removeAt) {
+      disposeEnemyEffects(e, scene);
       endFlash(e);
       roomGroup.remove(e.root);
       return;
@@ -1213,6 +1241,10 @@ function update(delta) {
     const d = player.position.distanceTo(e.root.position);
     if (e.kind === 'boss') {
       updateBoss(e, delta, d);
+    } else if (e.kind === 'glowbat') {
+      updateGlowbat(e, { player, delta, elapsed, clamp, damagePlayer, addShake, burst, sfx, THREE, scene, roomEnteredAt, ROOM_ENTRY_GRACE });
+    } else if (e.kind === 'brute') {
+      updateBrute(e, { player, delta, elapsed, clamp, damagePlayer, addShake, burst, sfx, THREE, scene, roomEnteredAt, ROOM_ENTRY_GRACE });
     } else if (e.kind === 'spore') {
       if (!e.knockback) {
         const toPlayer = new THREE.Vector3().subVectors(player.position, e.root.position).setY(0).normalize();
@@ -1229,7 +1261,7 @@ function update(delta) {
       const dir = new THREE.Vector3().subVectors(player.position, e.root.position).normalize();
       e.root.position.addScaledVector(dir, e.speed * delta);
     }
-    pushOutOfObstacles(e.root.position, 0.3);
+    if (!(e.kind === 'glowbat' && e.state.bat?.phase === 'dash')) pushOutOfObstacles(e.root.position, 0.3);
     e.model.position.y = e.baseY + Math.sin(Date.now() * 0.005 + e.bobPhase) * 0.1;
     if (e.kind === 'spore') {
       const charge = clamp(1 - (e.nextShotAt - elapsed) / SPORE_CHARGE_TIME, 0, 1);
@@ -1253,7 +1285,7 @@ function update(delta) {
     p.mesh.position.addScaledVector(p.dir, PROJECTILE_SPEED * delta);
     for (const e of enemies) {
       if (e.status !== 'active') continue;
-      const hitRadius = e.kind === 'boss' ? 1.9 : 0.7;
+      const hitRadius = e.kind === 'boss' ? 1.9 : e.kind === 'brute' ? 0.85 : 0.7;
       if (planarDistance(p.mesh.position, e.root.position) < hitRadius) {
         if (e.kind === 'boss') {
           e.hp -= p.damage || 1;
@@ -1268,7 +1300,19 @@ function update(delta) {
           enemies.forEach(x => { if (x !== e && x.status === 'active') { x.status = 'killed'; x.state.status = 'killed'; x.removeAt = elapsed + 0.2; } });
           burst(e.root.position, '#ffffff', 40, 8, 0.9, 1.5);
         }
+        if (e.kind === 'brute' && weaponMode === 'lethal') {
+          if (!applyBruteDamage(e, p.damage || 1)) {
+            sfx.hit();
+            startFlash(e, '#ffffff', HIT_FLASH_SECONDS);
+            burst(p.mesh.position, '#ff8730', 6, 3, 0.3, 0.6);
+            p.age = 100;
+            break;
+          }
+        }
         const outcome = resolveEnemyHit(e, weaponMode);
+        disposeEnemyEffects(e, scene);
+        e.model.visible = true;
+        e.root.scale.setScalar(e.state.scale || 1);
         e.state.status = outcome;
         if (outcome === 'killed') {
           e.removeAt = elapsed + KNOCKBACK_SECONDS;
