@@ -81,3 +81,50 @@ export function aimDirection(from, to, fallback = { x: 0, z: -1 }) {
   const len = Math.hypot(dx, dz);
   return len < 1e-6 ? fallback : { x: dx / len, z: dz / len };
 }
+
+// ---- Items ----
+export const BASE_STATS = { cooldown: FIRE_COOLDOWN, shots: 1, damage: 1, speedMult: 1 };
+
+export const ITEMS = {
+  repair:  { id: 'repair',  name: 'REPAIR KIT',   tag: 'mercy',   desc: '+2 integrity now' },
+  boots:   { id: 'boots',   name: 'ION BOOTS',    tag: 'mercy',   desc: '+20% move speed' },
+  rapid:   { id: 'rapid',   name: 'RAPID COIL',   tag: 'neutral', desc: 'Fire 35% faster' },
+  spread:  { id: 'spread',  name: 'SPREAD CORE',  tag: 'wrath',   desc: '+2 shots in a fan' },
+  heavy:   { id: 'heavy',   name: 'HEAVY ROUNDS', tag: 'wrath',   desc: '+1 damage (bosses hurt more)' },
+};
+
+// Returns a new stats object; 'repair' is handled by the caller (instant heal).
+export function applyItem(stats, id) {
+  const s = { ...stats };
+  if (id === 'boots') s.speedMult = +(s.speedMult * 1.2).toFixed(3);
+  if (id === 'rapid') s.cooldown = +(s.cooldown * 0.65).toFixed(4);
+  if (id === 'spread') s.shots += 2;
+  if (id === 'heavy') s.damage += 1;
+  return s;
+}
+
+// Directions for N shots fanned around a base direction (radians between shots).
+export function fanDirections(dir, shots, spread = 0.2) {
+  if (shots <= 1) return [{ x: dir.x, z: dir.z }];
+  const base = Math.atan2(dir.z, dir.x);
+  return Array.from({ length: shots }, (_, i) => {
+    const a = base + (i - (shots - 1) / 2) * spread;
+    return { x: Math.cos(a), z: Math.sin(a) };
+  });
+}
+
+// Pick two distinct items, deterministic for a given random function.
+export function pickItemChoices(random = Math.random) {
+  const ids = Object.keys(ITEMS);
+  const a = ids.splice(Math.floor(random() * ids.length), 1)[0];
+  const b = ids.splice(Math.floor(random() * ids.length), 1)[0];
+  return [a, b];
+}
+
+// ---- Boss ----
+export const BOSS_MAX_HP = 30;
+
+export function bossPhase(hp, maxHp = BOSS_MAX_HP) {
+  const f = hp / maxHp;
+  return f > 0.6 ? 1 : f > 0.3 ? 2 : 3;
+}

@@ -13,6 +13,12 @@ import {
   endingFor,
   tryFire,
   aimDirection,
+  BASE_STATS,
+  applyItem,
+  fanDirections,
+  pickItemChoices,
+  bossPhase,
+  ITEMS,
 } from '../game-rules.mjs';
 
 test('movement stays inside the arena boundary', () => {
@@ -106,4 +112,36 @@ test('aim direction is a unit vector with a fallback', () => {
   const d = aimDirection({ x: 0, z: 0 }, { x: 3, z: 4 });
   assert.ok(Math.abs(d.x - 0.6) < 1e-9 && Math.abs(d.z - 0.8) < 1e-9);
   assert.deepEqual(aimDirection({ x: 1, z: 1 }, { x: 1, z: 1 }), { x: 0, z: -1 });
+});
+
+test('items modify stats without mutating the original', () => {
+  const spread = applyItem(BASE_STATS, 'spread');
+  assert.equal(spread.shots, 3);
+  assert.equal(BASE_STATS.shots, 1);
+  assert.ok(applyItem(BASE_STATS, 'rapid').cooldown < BASE_STATS.cooldown);
+  assert.equal(applyItem(BASE_STATS, 'heavy').damage, 2);
+  assert.ok(applyItem(BASE_STATS, 'boots').speedMult > 1);
+});
+
+test('fan directions are unit vectors centered on the aim', () => {
+  const one = fanDirections({ x: 1, z: 0 }, 1);
+  assert.deepEqual(one, [{ x: 1, z: 0 }]);
+  const three = fanDirections({ x: 1, z: 0 }, 3, 0.3);
+  assert.equal(three.length, 3);
+  assert.ok(Math.abs(three[1].x - 1) < 1e-9 && Math.abs(three[1].z) < 1e-9);
+  assert.ok(three[0].z < 0 && three[2].z > 0);
+});
+
+test('item choices are two distinct valid items', () => {
+  for (let i = 0; i < 20; i++) {
+    const [a, b] = pickItemChoices();
+    assert.notEqual(a, b);
+    assert.ok(ITEMS[a] && ITEMS[b]);
+  }
+});
+
+test('boss phases escalate as hp drops', () => {
+  assert.equal(bossPhase(30), 1);
+  assert.equal(bossPhase(17), 2);
+  assert.equal(bossPhase(5), 3);
 });

@@ -161,3 +161,15 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .victory-button { display: inline-flex; align-items: center; gap: 10px; height: 34px; padding: 0 12px 0 14px; border: 1px solid rgba(84, 223, 209, .35); border-radius: 3px; color: #c4fff8; background: rgba(84, 223, 209, .08); cursor: pointer; font: 10px 'DM Mono', monospace; letter-spacing: .14em; }
 .victory-button:hover, .victory-button:focus-visible { background: rgba(84, 223, 209, .16); outline: none; }
 .victory-button kbd { border-color: rgba(84, 223, 209, .25); color: #8fd9d0; background: transparent; }
+
+/* Boss bar + build list */
+.boss-bar { position: absolute; z-index: 3; top: 84px; left: 50%; transform: translateX(-50%); width: min(520px, 60vw); text-align: center; opacity: 0; visibility: hidden; transition: opacity .4s; }
+.boss-bar.visible { opacity: 1; visibility: visible; }
+.boss-name { margin-bottom: 6px; font: 600 12px 'Space Grotesk', sans-serif; letter-spacing: .32em; color: #d9c4ff; text-shadow: 0 0 14px rgba(160, 112, 255, .6); }
+.boss-track { height: 8px; border: 1px solid rgba(201, 168, 255, .35); border-radius: 2px; background: rgba(8, 6, 20, .8); overflow: hidden; }
+.boss-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #7a4cff, #c9a8ff); box-shadow: 0 0 12px rgba(160, 112, 255, .7); transition: width .15s linear; }
+.boss-fill[data-phase="2"] { background: linear-gradient(90deg, #d04cff, #ff9ae0); }
+.boss-fill[data-phase="3"] { background: linear-gradient(90deg, #ff3d5a, #ff9a6a); animation: bossPulse .6s ease-in-out infinite alternate; }
+@keyframes bossPulse { to { filter: brightness(1.5); } }
+.build { position: absolute; z-index: 3; left: 50%; bottom: 74px; transform: translateX(-50%); max-width: 70vw; color: var(--muted); font: 9px 'DM Mono', monospace; letter-spacing: .16em; text-align: center; opacity: 0; transition: opacity .4s; }
+.build.visible { opacity: 1; }

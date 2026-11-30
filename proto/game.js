@@ -13,6 +13,13 @@ import {
   OVERDRIVE_SECONDS,
   tryFire,
   aimDirection,
+  BASE_STATS,
+  ITEMS,
+  applyItem,
+  fanDirections,
+  pickItemChoices,
+  BOSS_MAX_HP,
+  bossPhase,
   OVERDRIVE_SPEED_MULT,
 } from './game-rules.mjs';
 import { generateMap } from './map-gen.mjs';
@@ -87,6 +94,14 @@ const DROP_KINDS = {
 const drops = [];
 const sporeShots = [];
 const obstacles = [];
+let playerStats = { ...BASE_STATS };
+const ownedItems = [];
+const roomItemChoices = new Map();
+let pedestals = [];
+const buildLabel = document.querySelector('#build');
+const bossBar = document.querySelector('#boss-bar');
+const bossFill = document.querySelector('#boss-fill');
+const bossNameEl = document.querySelector('#boss-name');
 const particles = [];
 const particleGeo = new THREE.SphereGeometry(0.08, 6, 5);
 
@@ -182,15 +197,58 @@ scene.add(player);
 
 const playerLight = new THREE.PointLight('#54dfd1', 14, 20);
 playerLight.position.set(0, 2, 0);
-playerLight.castShadow = true;
+playerLight.castShadow = false;
 player.add(playerLight);
 
-const playerFallback = new THREE.Mesh(
-  new THREE.BoxGeometry(0.8, 1.2, 0.5),
-  new THREE.MeshStandardMaterial({ color: '#54dfd1', emissive: '#0d4a44' }),
-);
-playerFallback.position.y = 0.6;
-playerFallback.castShadow = true;
+function buildPlayerBot() {
+  const bot = new THREE.Group();
+  const metal = new THREE.MeshStandardMaterial({ color: '#2b8f93', metalness: 0.55, roughness: 0.38, emissive: '#06302f', emissiveIntensity: 1 });
+  const dark = new THREE.MeshStandardMaterial({ color: '#10262c', metalness: 0.6, roughness: 0.45, emissive: '#02090a', emissiveIntensity: 1 });
+  const glow = new THREE.MeshStandardMaterial({ color: '#9ffff2', emissive: '#54dfd1', emissiveIntensity: 2.4, metalness: 0, roughness: 0.3 });
+  const add = (geo, mat, x, y, z, parent = bot) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    m.castShadow = true;
+    parent.add(m);
+    return m;
+  };
+  // hover base + glow ring
+  add(new THREE.CylinderGeometry(0.36, 0.28, 0.16, 20), dark, 0, 0.3, 0);
+  const ring = add(new THREE.TorusGeometry(0.34, 0.03, 8, 28), glow, 0, 0.2, 0);
+  ring.rotation.x = Math.PI / 2;
+  ring.name = 'hoverRing';
+  // body
+  add(new THREE.CapsuleGeometry(0.27, 0.3, 6, 14), metal, 0, 0.7, 0);
+  add(new THREE.BoxGeometry(0.26, 0.16, 0.06), glow, 0, 0.72, 0.265);          // chest light
+  add(new THREE.BoxGeometry(0.62, 0.08, 0.5), dark, 0, 0.5, 0);                // belt
+  // head
+  const head = new THREE.Group();
+  head.position.set(0, 1.12, 0);
+  head.name = 'head';
+  bot.add(head);
+  add(new THREE.SphereGeometry(0.25, 18, 14), metal, 0, 0, 0, head);
+  add(new THREE.BoxGeometry(0.38, 0.14, 0.12), dark, 0, 0.02, 0.18, head);      // visor plate
+  add(new THREE.BoxGeometry(0.07, 0.07, 0.04), glow, -0.09, 0.02, 0.245, head); // eyes
+  add(new THREE.BoxGeometry(0.07, 0.07, 0.04), glow, 0.09, 0.02, 0.245, head);
+  add(new THREE.CylinderGeometry(0.015, 0.015, 0.25, 6), dark, 0.1, 0.34, -0.02, head); // antenna
+  add(new THREE.SphereGeometry(0.045, 8, 8), glow, 0.1, 0.48, -0.02, head);
+  // shoulders + gun arm pointing forward (+z = aim direction)
+  add(new THREE.SphereGeometry(0.12, 10, 8), dark, -0.33, 0.88, 0);
+  add(new THREE.SphereGeometry(0.12, 10, 8), dark, 0.33, 0.88, 0);
+  const gun = new THREE.Group();
+  gun.position.set(0.33, 0.78, 0.05);
+  gun.name = 'gun';
+  bot.add(gun);
+  const barrel = add(new THREE.CylinderGeometry(0.06, 0.07, 0.5, 10), dark, 0, 0, 0.25, gun);
+  barrel.rotation.x = Math.PI / 2;
+  add(new THREE.SphereGeometry(0.06, 8, 8), glow, 0, 0, 0.52, gun);            // muzzle
+  // small left arm
+  add(new THREE.CapsuleGeometry(0.06, 0.2, 4, 8), metal, -0.36, 0.7, 0.02);
+  bot.scale.setScalar(1.25);
+  return bot;
+}
+
+const playerFallback = buildPlayerBot();
 player.add(playerFallback);
 const playerVisual = { model: playerFallback, flash: null };
 
@@ -259,14 +317,6 @@ function spawnMushroom(group, x, z, color = '#44ffcc', intensity = 6, radius = 7
 }
 
 function loadAssets() {
-  loader.load('./assets/player.glb', (gltf) => {
-    const model = prepareModel(gltf.scene);
-    endFlash(playerVisual);
-    player.remove(playerFallback);
-    player.add(model);
-    playerVisual.model = model;
-  }, undefined, onAssetError('./assets/player.glb'));
-
   loader.load('./assets/cave-mite.glb', (gltf) => {
     enemyTemplate = gltf.scene;
     enemies.forEach(e => { if (e.kind !== 'spore') applyEnemyModel(e, prepareModel(enemyTemplate.clone())); });
@@ -284,6 +334,14 @@ function applyEnemyModel(e, model) {
   e.baseY = model.position.y + 0.1;
   if (e.status === 'spared') tintModel(model, SPARE_COLOR);
   else if (e.kind === 'spore') tintModel(model, SPORE_TINT);
+  else if (e.kind === 'boss') tintModel(model, '#a070ff');
+}
+
+function bossIntro(e) {
+  bossBar.classList.add('visible');
+  bossNameEl.textContent = 'THE HOLLOW QUEEN';
+  bossFill.style.width = '100%';
+  bossFill.dataset.phase = '1';
 }
 
 function createEnemy(state, index) {
@@ -298,7 +356,8 @@ function createEnemy(state, index) {
   fallbackMesh.castShadow = true;
   root.add(fallbackMesh);
   roomGroup.add(root);
-  const e = { root, model: fallbackMesh, baseY: fallbackMesh.position.y, status: state.status, speed: state.speed, bobPhase: index * 2.1, flash: null, knockback: null, removeAt: null, kind: state.kind || 'mite', nextShotAt: elapsed + 1.5 + index * 0.7, state };
+  const e = { root, model: fallbackMesh, baseY: fallbackMesh.position.y, status: state.status, speed: state.speed, bobPhase: index * 2.1, flash: null, knockback: null, removeAt: null, kind: state.kind || 'mite', nextShotAt: elapsed + 1.5 + index * 0.7, hp: state.hp ?? 1, phase: 1, nextSummonAt: elapsed + 6, charge: null, state };
+  if (e.kind === 'boss') bossIntro(e);
   if (e.kind === 'spore') {
     loadMushroomAsset().then(t => { if (t && e.root.parent) applyEnemyModel(e, prepareModel(t.clone())); });
   } else if (enemyTemplate) applyEnemyModel(e, prepareModel(enemyTemplate.clone()));
@@ -362,10 +421,7 @@ function randomSpawnPoint(avoid, minDistance, room = null) {
 function createRoomEnemyStates(room, entry) {
   const speed = ENEMY_SPEED * (1 + Math.min(room.depth, 5) * ENEMY_SCALING_PER_DEPTH);
   if (room.type === 'Boss') {
-    return Array.from({ length: BOSS_ENEMY_COUNT }, (_, i) => {
-      const angle = (i / BOSS_ENEMY_COUNT) * Math.PI * 2;
-      return { x: Math.cos(angle) * 4, z: Math.sin(angle) * 4, status: 'active', speed: speed * 1.25, scale: 1.3 };
-    });
+    return [{ x: 0, z: -4.5, status: 'active', kind: 'boss', speed: ENEMY_SPEED * 0.85, scale: 3, hp: BOSS_MAX_HP }];
   }
   if (room.type !== 'Normal') return [];
   const count = Math.min(MAX_ROOM_ENEMIES, 2 + room.depth);
@@ -385,6 +441,63 @@ function getRoomDecor(roomId) {
     }));
   }
   return roomDecor.get(roomId);
+}
+
+function makeLabel(text, sub, color) {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 160;
+  const g = c.getContext('2d');
+  g.textAlign = 'center';
+  g.fillStyle = '#f1f5f8'; g.font = '600 46px sans-serif'; g.fillText(text, 256, 64);
+  g.fillStyle = color; g.font = '30px monospace'; g.fillText(sub, 256, 116);
+  const tex = new THREE.CanvasTexture(c);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+  sp.scale.set(4, 1.25, 1);
+  sp.renderOrder = 20;
+  return sp;
+}
+
+const TAG_COLORS = { mercy: '#64e8a2', wrath: '#ff6578', neutral: '#ffd84a' };
+
+function createPedestals(roomId) {
+  if (!roomItemChoices.has(roomId)) roomItemChoices.set(roomId, pickItemChoices());
+  return roomItemChoices.get(roomId).map((id, i) => {
+    const item = ITEMS[id];
+    const color = TAG_COLORS[item.tag];
+    const orb = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(0.38, 1),
+      new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 1.8, flatShading: true }),
+    );
+    orb.position.set(i === 0 ? -3 : 3, 0.8, 0);
+    orb.add(new THREE.PointLight(color, 5, 6));
+    const label = makeLabel(item.name, item.desc, color);
+    label.position.set(0, 1.6, 0);
+    orb.add(label);
+    roomGroup.add(orb);
+    return { id, mesh: orb };
+  });
+}
+
+function checkPedestals() {
+  if (!pedestals.length) return;
+  pedestals.forEach((pd, i) => {
+    pd.mesh.position.y = 0.8 + Math.sin(elapsed * 3 + i) * 0.12;
+    pd.mesh.rotation.y += 0.03;
+  });
+  const taken = pedestals.find(pd => planarDistance(player.position, pd.mesh.position) < PICKUP_RANGE + 0.2);
+  if (!taken) return;
+  collectedItems.add(currentRoomId);
+  roomGroup.remove(...pedestals.map(pd => pd.mesh));
+  pedestals = [];
+  const item = ITEMS[taken.id];
+  if (taken.id === 'repair') { playerHp = Math.min(MAX_HP, playerHp + 2); updateHp(); }
+  else playerStats = applyItem(playerStats, taken.id);
+  ownedItems.push(taken.id);
+  buildLabel.textContent = 'BUILD · ' + ownedItems.map(id => ITEMS[id].name).join(' · ');
+  buildLabel.classList.add('visible');
+  burst(player.position, TAG_COLORS[item.tag], 20, 5, 0.7, 1);
+  addShake(0.15, 0.15);
+  showToast(`${item.name} · ${item.desc.toUpperCase()}`);
 }
 
 function createPickup() {
@@ -436,6 +549,8 @@ function loadRoom(roomId, entry = null) {
   projectiles.forEach(p => scene.remove(p.mesh));
   projectiles.length = 0;
   drops.length = 0;
+  bossBar.classList.remove('visible');
+  pedestals = [];
   sporeShots.forEach(sh => scene.remove(sh.mesh));
   sporeShots.length = 0;
   roomEnteredAt = elapsed;
@@ -463,7 +578,8 @@ function loadRoom(roomId, entry = null) {
     .filter(state => state.status !== 'killed')
     .map((state, i) => createEnemy(state, i));
 
-  pickup = room.type === 'Item' && !collectedItems.has(roomId) ? createPickup() : null;
+  pickup = null;
+  if (room.type === 'Item' && !collectedItems.has(roomId)) pedestals = createPedestals(roomId);
 
   doorsUnlocked = false;
   if (!enemies.some(e => e.status === 'active')) unlockDoors();
@@ -514,10 +630,9 @@ function checkPickup() {
 const sporeGeo = new THREE.SphereGeometry(0.16, 10, 8);
 const sporeMat = new THREE.MeshStandardMaterial({ color: '#b8ff66', emissive: '#7acc22', emissiveIntensity: 2.2 });
 
-function fireSporeRing(e) {
-  const offset = Math.random() * Math.PI;
-  for (let i = 0; i < SPORE_COUNT_IN_RING; i++) {
-    const a = offset + (i / SPORE_COUNT_IN_RING) * Math.PI * 2;
+function fireSporeRing(e, count = SPORE_COUNT_IN_RING, offset = Math.random() * Math.PI) {
+  for (let i = 0; i < count; i++) {
+    const a = offset + (i / count) * Math.PI * 2;
     const mesh = new THREE.Mesh(sporeGeo, sporeMat);
     mesh.position.set(e.root.position.x, 0.6, e.root.position.z);
     scene.add(mesh);
@@ -538,6 +653,62 @@ function pushOutOfObstacles(pos, radius) {
       pos.z = o.z + dz * k;
     }
   }
+}
+
+function updateBoss(e, delta, d) {
+  const phase = bossPhase(e.hp);
+  if (phase !== e.phase) {
+    e.phase = phase;
+    bossFill.dataset.phase = String(phase);
+    showToast(phase === 2 ? 'PHASE 2 · THE SWARM WAKES' : 'PHASE 3 · FINAL FURY');
+    addShake(0.5, 0.4);
+    burst(e.root.position, '#c9a8ff', 24, 6, 0.7, 1.2);
+  }
+  const grace = elapsed - roomEnteredAt > ROOM_ENTRY_GRACE + 0.8;
+  const toPlayer = new THREE.Vector3().subVectors(player.position, e.root.position).setY(0).normalize();
+  if (e.charge) {
+    const c = e.charge;
+    if (elapsed < c.windupEnd) {
+      e.root.scale.setScalar(3 * (1 + 0.12 * Math.sin(elapsed * 40)));
+    } else if (elapsed < c.end) {
+      e.root.position.addScaledVector(c.dir, 10 * delta);
+      e.root.scale.setScalar(3);
+    } else {
+      e.charge = null;
+      e.root.scale.setScalar(3);
+    }
+  } else if (d > 3.2 && !e.knockback) {
+    e.root.position.addScaledVector(toPlayer, e.speed * (1 + (phase - 1) * 0.25) * delta);
+  }
+  e.root.position.x = clamp(e.root.position.x, -8.3, 8.3);
+  e.root.position.z = clamp(e.root.position.z, -8.3, 8.3);
+
+  if (!grace) return;
+  const interval = [0, 3.6, 2.8, 2.2][phase];
+  if (elapsed >= e.nextShotAt && !e.charge) {
+    const count = 8 + phase * 2;
+    fireSporeRing(e, count, phase === 3 ? elapsed * 0.9 : Math.random() * Math.PI);
+    e.nextShotAt = elapsed + interval;
+  }
+  if (phase >= 2 && elapsed >= e.nextSummonAt) {
+    const alive = enemies.filter(x => x.kind === 'mite' && x.status === 'active').length;
+    if (alive < 3) {
+      for (let k = 0; k < 2; k++) {
+        const a = Math.random() * Math.PI * 2;
+        const st = { x: clamp(e.root.position.x + Math.cos(a) * 2.5, -8, 8), z: clamp(e.root.position.z + Math.sin(a) * 2.5, -8, 8), status: 'active', kind: 'mite', speed: ENEMY_SPEED * 1.1, scale: 0.9, temp: true };
+        enemies.push(createEnemy(st, enemies.length));
+      }
+      burst(e.root.position, '#c9a8ff', 12, 4);
+      updateStats();
+    }
+    e.nextSummonAt = elapsed + (phase === 3 ? 7 : 9);
+  }
+  if (phase === 3 && !e.charge && elapsed >= (e.nextChargeAt ?? 0) && d > 3) {
+    e.charge = { windupEnd: elapsed + 0.8, end: elapsed + 1.5, dir: toPlayer.clone() };
+    e.nextChargeAt = elapsed + 6;
+    showToast('INCOMING');
+  }
+  if (e.charge && elapsed >= e.charge.windupEnd) { /* dash direction fixed at telegraph */ }
 }
 
 function updateSporeShots(delta) {
@@ -701,6 +872,18 @@ reticle.rotation.x = -Math.PI / 2;
 reticle.renderOrder = 10;
 scene.add(reticle);
 
+function animatePlayerBot() {
+  const bot = playerVisual.model;
+  const moving = keys.has('w') || keys.has('a') || keys.has('s') || keys.has('d') || keys.has('arrowup') || keys.has('arrowdown') || keys.has('arrowleft') || keys.has('arrowright');
+  bot.position.y = 0.06 + Math.sin(elapsed * 4.2) * 0.04;
+  const ring = bot.getObjectByName('hoverRing');
+  if (ring) ring.scale.setScalar(1 + Math.sin(elapsed * 9) * (moving ? 0.14 : 0.05));
+  const head = bot.getObjectByName('head');
+  if (head) head.rotation.z = Math.sin(elapsed * 2.1) * 0.05;
+  const gun = bot.getObjectByName('gun');
+  if (gun) gun.position.z = 0.05 - Math.max(0, (nextFireAt - elapsed) / playerStats.cooldown) * 0.12;
+}
+
 function updateAim() {
   aimRaycaster.setFromCamera(mouseNdc, camera);
   const hit = aimRaycaster.ray.intersectPlane(groundPlane, aimPoint);
@@ -763,6 +946,7 @@ function tintModel(model, color) {
 }
 
 function startKnockback(e, impactPoint, fallbackDir) {
+  if (e.kind === 'boss') return;
   const dir = new THREE.Vector3(e.root.position.x - impactPoint.x, 0, e.root.position.z - impactPoint.z);
   if (dir.lengthSq() < 1e-6) dir.set(fallbackDir.x, 0, fallbackDir.z);
   e.knockback = { dir: dir.normalize(), time: 0, travelled: 0 };
@@ -790,7 +974,7 @@ function updateHp() {
 function checkContactDamage() {
   if (elapsed - roomEnteredAt < ROOM_ENTRY_GRACE) return;
   const touching = enemies.some(e =>
-    e.status === 'active' && e.kind !== 'spore' && planarDistance(player.position, e.root.position) < CONTACT_RANGE);
+    e.status === 'active' && e.kind !== 'spore' && planarDistance(player.position, e.root.position) < (e.kind === 'boss' ? CONTACT_RANGE * 2.2 : CONTACT_RANGE));
   if (!touching) return;
   damagePlayer();
 }
@@ -832,18 +1016,20 @@ function toggleWeaponMode() {
 
 function shoot() {
   if (gameOver || won || transitioning) return;
-  const next = tryFire(elapsed, nextFireAt);
+  const next = tryFire(elapsed, nextFireAt, playerStats.cooldown);
   if (next === null) return;
   nextFireAt = next;
-  const proj = new THREE.Mesh(projGeo, projMat.clone());
-  proj.position.copy(player.position);
-  proj.position.y = 0.5;
   const aim = aimDirection(player.position, aimPoint, { x: Math.sin(player.rotation.y), z: Math.cos(player.rotation.y) });
-  const targetDir = new THREE.Vector3(aim.x, 0, aim.z);
-  proj.add(new THREE.PointLight(weaponMode === 'lethal' ? '#ff4444' : '#54dfd1', 2.2, 3.5));
-  scene.add(proj);
-  burst({ x: proj.position.x + targetDir.x * 0.6, z: proj.position.z + targetDir.z * 0.6 }, weaponMode === 'lethal' ? '#ff8866' : '#8ff5ea', 3, 2.2, 0.18, 0.5);
-  projectiles.push({ mesh: proj, dir: targetDir, age: 0 });
+  fanDirections(aim, playerStats.shots).forEach((dirXZ, idx) => {
+    const proj = new THREE.Mesh(projGeo, projMat.clone());
+    proj.position.copy(player.position);
+    proj.position.y = 0.5;
+    const targetDir = new THREE.Vector3(dirXZ.x, 0, dirXZ.z);
+    if (idx === 0) proj.add(new THREE.PointLight(weaponMode === 'lethal' ? '#ff4444' : '#54dfd1', 2.2, 3.5));
+    scene.add(proj);
+    projectiles.push({ mesh: proj, dir: targetDir, age: 0, damage: playerStats.damage });
+  });
+  burst({ x: player.position.x + aim.x * 0.6, z: player.position.z + aim.z * 0.6 }, weaponMode === 'lethal' ? '#ff8866' : '#8ff5ea', 3, 2.2, 0.18, 0.5);
 }
 
 function update(delta) {
@@ -854,7 +1040,7 @@ function update(delta) {
   if (keys.has('a') || keys.has('arrowleft'))  moveDir.x -= 1;
   if (keys.has('d') || keys.has('arrowright')) moveDir.x += 1;
   if (moveDir.x !== 0 || moveDir.z !== 0) {
-    const moved = movePlayer(player.position, moveDir, delta, elapsed < overdriveUntil ? PLAYER_SPEED * OVERDRIVE_SPEED_MULT : PLAYER_SPEED);
+    const moved = movePlayer(player.position, moveDir, delta, (elapsed < overdriveUntil ? PLAYER_SPEED * OVERDRIVE_SPEED_MULT : PLAYER_SPEED) * playerStats.speedMult);
     const resolved = { x: moved.x, z: moved.z };
     pushOutOfObstacles(resolved, 0.35);
     player.position.set(resolved.x, 0, resolved.z);
@@ -887,7 +1073,9 @@ function update(delta) {
     }
     if (e.status !== 'active') return;
     const d = player.position.distanceTo(e.root.position);
-    if (e.kind === 'spore') {
+    if (e.kind === 'boss') {
+      updateBoss(e, delta, d);
+    } else if (e.kind === 'spore') {
       if (!e.knockback) {
         const toPlayer = new THREE.Vector3().subVectors(player.position, e.root.position).setY(0).normalize();
         if (d < SPORE_KEEP_MIN) e.root.position.addScaledVector(toPlayer, -e.speed * delta);
@@ -912,11 +1100,13 @@ function update(delta) {
   });
 
   updateFlash(playerVisual);
+  animatePlayerBot();
   updateParticles(delta);
   const blinking = elapsed < invulnerableUntil && playerHp > 0;
   playerVisual.model.visible = !blinking || Math.floor(elapsed * 14) % 2 === 0;
   checkContactDamage();
   checkPickup();
+  checkPedestals();
   checkDrops();
 
   for (let i = projectiles.length - 1; i >= 0; i--) {
@@ -925,7 +1115,20 @@ function update(delta) {
     p.mesh.position.addScaledVector(p.dir, PROJECTILE_SPEED * delta);
     for (const e of enemies) {
       if (e.status !== 'active') continue;
-      if (planarDistance(p.mesh.position, e.root.position) < 0.7) {
+      const hitRadius = e.kind === 'boss' ? 1.9 : 0.7;
+      if (planarDistance(p.mesh.position, e.root.position) < hitRadius) {
+        if (e.kind === 'boss') {
+          e.hp -= p.damage || 1;
+          bossFill.style.width = `${Math.max(0, (e.hp / BOSS_MAX_HP) * 100)}%`;
+          startFlash(e, '#ffffff', HIT_FLASH_SECONDS);
+          burst(p.mesh.position, '#c9a8ff', 5, 3, 0.3, 0.8);
+          p.age = 100;
+          if (e.hp > 0) break;
+          bossFill.style.width = '0%';
+          addShake(0.7, 0.5);
+          enemies.forEach(x => { if (x !== e && x.status === 'active') { x.status = 'killed'; x.state.status = 'killed'; x.removeAt = elapsed + 0.2; } });
+          burst(e.root.position, '#ffffff', 40, 8, 0.9, 1.5);
+        }
         const outcome = resolveEnemyHit(e, weaponMode);
         e.state.status = outcome;
         if (outcome === 'killed') {
@@ -1029,9 +1232,12 @@ window.__figutronDebug = {
   get sporeShots() { return sporeShots; },
   get obstacles() { return obstacles; },
   get aimPoint() { return aimPoint; },
+  get stats() { return playerStats; },
+  get pedestals() { return pedestals; },
+  get ownedItems() { return ownedItems; },
   setAim: (x, z) => { aimPoint.set(x, 0, z); },
   showVictory,
-  stats: () => ({ kills, spares }),
+  counts: () => ({ kills, spares }),
   loadRoom,
 };
 
