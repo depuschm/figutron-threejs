@@ -69,6 +69,7 @@ export const sfx = {
   item: () => { [392, 523, 659, 784, 1047].forEach((f, i) => tone({ freq: f, dur: 0.18, type: 'triangle', gain: 0.12, delay: i * 0.07 })); },
   door: () => { noise({ dur: 0.35, gain: 0.12, freq: 400 }); tone({ freq: 90, to: 180, dur: 0.35, type: 'sine', gain: 0.15 }); },
   clear: () => { [392, 494, 587].forEach((f, i) => tone({ freq: f, dur: 0.22, type: 'sine', gain: 0.12, delay: i * 0.1 })); },
+  dash: () => { noise({ dur: 0.18, gain: 0.14, freq: 2400 }); tone({ freq: 300, to: 900, dur: 0.14, type: 'sine', gain: 0.07 }); },
   spore: () => tone({ freq: 180, to: 120, dur: 0.22, type: 'sine', gain: 0.1 }),
   telegraph: () => tone({ freq: 140, to: 420, dur: 0.7, type: 'sawtooth', gain: 0.1 }),
   boss: () => { tone({ freq: 70, to: 40, dur: 0.9, type: 'sawtooth', gain: 0.25 }); noise({ dur: 0.6, gain: 0.2, freq: 200 }); },

@@ -19,6 +19,10 @@ import {
   pickItemChoices,
   bossPhase,
   ITEMS,
+  tryDash,
+  dashReadiness,
+  nextCombo,
+  comboLabel,
 } from '../game-rules.mjs';
 
 test('movement stays inside the arena boundary', () => {
@@ -144,4 +148,25 @@ test('boss phases escalate as hp drops', () => {
   assert.equal(bossPhase(30), 1);
   assert.equal(bossPhase(17), 2);
   assert.equal(bossPhase(5), 3);
+});
+
+test('dash has a cooldown and grants i-frames', () => {
+  const d = tryDash(5, 0);
+  assert.ok(d && d.iframesUntil > 5 && d.nextDashAt > d.until);
+  assert.equal(tryDash(5.2, d.nextDashAt), null);
+  assert.ok(tryDash(d.nextDashAt, d.nextDashAt));
+  assert.equal(dashReadiness(10, 5), 1);
+  assert.ok(dashReadiness(5.5, 6.1) < 1);
+});
+
+test('combo grows inside the window and resets outside it', () => {
+  let c = nextCombo(0, 1, -99);
+  assert.equal(c.combo, 1);
+  c = nextCombo(c.combo, 2, c.lastAt);
+  c = nextCombo(c.combo, 3, c.lastAt);
+  assert.equal(c.combo, 3);
+  assert.equal(nextCombo(c.combo, 20, c.lastAt).combo, 1);
+  assert.equal(comboLabel(3), 'COMBO');
+  assert.equal(comboLabel(12), 'UNSTOPPABLE');
+  assert.equal(comboLabel(1), '');
 });

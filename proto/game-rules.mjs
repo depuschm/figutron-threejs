@@ -128,3 +128,34 @@ export function bossPhase(hp, maxHp = BOSS_MAX_HP) {
   const f = hp / maxHp;
   return f > 0.6 ? 1 : f > 0.3 ? 2 : 3;
 }
+
+// ---- Dash ----
+export const DASH_COOLDOWN = 1.1;
+export const DASH_SECONDS = 0.16;
+export const DASH_DISTANCE = 3.2;
+export const DASH_IFRAMES = 0.28;
+
+// Returns dash state {startedAt, until, nextDashAt} or null if still cooling down.
+export function tryDash(now, nextDashAt) {
+  if (now < nextDashAt) return null;
+  return { until: now + DASH_SECONDS, nextDashAt: now + DASH_COOLDOWN, iframesUntil: now + DASH_IFRAMES };
+}
+
+// Fraction (0..1) of the cooldown that has recharged.
+export function dashReadiness(now, nextDashAt) {
+  return Math.max(0, Math.min(1, 1 - (nextDashAt - now) / DASH_COOLDOWN));
+}
+
+// Combo multiplier grows with consecutive resolves inside the window, capped.
+export const COMBO_WINDOW = 3.5;
+export function nextCombo(combo, now, lastAt) {
+  const c = now - lastAt <= COMBO_WINDOW ? combo + 1 : 1;
+  return { combo: c, lastAt: now };
+}
+export function comboLabel(c) {
+  if (c >= 12) return 'UNSTOPPABLE';
+  if (c >= 8) return 'RAMPAGE';
+  if (c >= 5) return 'ON FIRE';
+  if (c >= 3) return 'COMBO';
+  return '';
+}

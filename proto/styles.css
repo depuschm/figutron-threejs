@@ -173,3 +173,9 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 @keyframes bossPulse { to { filter: brightness(1.5); } }
 .build { position: absolute; z-index: 3; left: 50%; bottom: 74px; transform: translateX(-50%); max-width: 70vw; color: var(--muted); font: 9px 'DM Mono', monospace; letter-spacing: .16em; text-align: center; opacity: 0; transition: opacity .4s; }
 .build.visible { opacity: 1; }
+
+/* Combo */
+.combo { position: absolute; z-index: 3; top: 118px; left: 50%; transform: translateX(-50%); font: 700 26px 'Space Grotesk', sans-serif; letter-spacing: .18em; color: #ffe27a; text-shadow: 0 0 18px rgba(255, 190, 60, .65); opacity: 0; pointer-events: none; transition: opacity .3s; }
+.combo.visible { opacity: 1; }
+.combo.pop { animation: comboPop .28s ease-out; }
+@keyframes comboPop { 0% { transform: translateX(-50%) scale(1.5); } 100% { transform: translateX(-50%) scale(1); } }

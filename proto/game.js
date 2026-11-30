@@ -24,6 +24,12 @@ import {
   pickItemChoices,
   BOSS_MAX_HP,
   bossPhase,
+  tryDash,
+  dashReadiness,
+  DASH_SECONDS,
+  DASH_DISTANCE,
+  nextCombo,
+  comboLabel,
   OVERDRIVE_SPEED_MULT,
 } from './game-rules.mjs';
 import { generateMap } from './map-gen.mjs';
@@ -459,12 +465,13 @@ function buildSide(side, open) {
   return { strip, center };
 }
 
-function randomSpawnPoint(avoid, minDistance, room = null) {
+function randomSpawnPoint(avoid, minDistance, room = null, taken = []) {
   const blocked = room ? obstaclePositionsFor(room) : [];
   for (let attempt = 0; attempt < 40; attempt++) {
     const x = (Math.random() * 2 - 1) * 7.5;
     const z = (Math.random() * 2 - 1) * 7.5;
     if (blocked.some(o => Math.hypot(x - o.x, z - o.z) < OBSTACLE_RADIUS + 0.8)) continue;
+    if (taken.some(t => Math.hypot(x - t.x, z - t.z) < 1.8)) continue;
     if (!avoid || Math.hypot(x - avoid.x, z - avoid.z) >= minDistance) return { x, z };
   }
   return { x: -avoid.x * 0.6, z: -avoid.z * 0.6 };
@@ -476,10 +483,13 @@ function createRoomEnemyStates(room, entry) {
     return [{ x: 0, z: -4.5, status: 'active', kind: 'boss', speed: ENEMY_SPEED * 0.85, scale: 3, hp: BOSS_MAX_HP }];
   }
   if (room.type !== 'Normal') return [];
+  const taken = [];
   return pickEnemyKinds(room, Math.random).map(kind => {
     const def = ENEMY_DEFS[kind];
+    const pt = randomSpawnPoint(entry, 7, room, taken);
+    taken.push(pt);
     return {
-      ...randomSpawnPoint(entry, 7, room), status: 'active', kind,
+      ...pt, status: 'active', kind,
       speed: def?.speed ?? (kind === 'spore' ? SPORE_MOVE_SPEED : speed),
       scale: def?.scale ?? (kind === 'spore' ? 1.7 : 1),
       hp: def?.hp ?? 1,
@@ -667,10 +677,26 @@ function buildObstacles(room) {
   });
 }
 
+const sharedResources = new Set();
+function markShared(...items) { items.forEach(i => i && sharedResources.add(i)); }
+
+function disposeGroup(group) {
+  group.traverse(o => {
+    if (o.geometry && !sharedResources.has(o.geometry) && !o.userData.keepGeometry) o.geometry.dispose();
+    const mats = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+    mats.forEach(m => {
+      if (sharedResources.has(m)) return;
+      // textures from cached GLB templates and shared canvases stay alive; only free per-instance clones
+      if (m.userData && m.userData.shared) return;
+      m.dispose();
+    });
+  });
+}
+
 function loadRoom(roomId, entry = null) {
   enemies.forEach(e => disposeEnemyEffects(e, scene));
-  if (roomGroup) scene.remove(roomGroup);
-  projectiles.forEach(p => scene.remove(p.mesh));
+  if (roomGroup) { scene.remove(roomGroup); disposeGroup(roomGroup); }
+  projectiles.forEach(p => { scene.remove(p.mesh); p.mesh.material.dispose(); });
   projectiles.length = 0;
   drops.length = 0;
   bossBar.classList.remove('visible');
@@ -743,6 +769,7 @@ function transitionToRoom(roomId, entry) {
   transitioning = true;
   sfx.door();
   keys.clear();
+  firing = false;
   transitionOverlay.classList.add('active');
   setTimeout(() => loadRoom(roomId, entry), FADE_OUT_MS);
   setTimeout(() => {
@@ -772,6 +799,7 @@ function checkPickup() {
 
 const sporeGeo = new THREE.SphereGeometry(0.16, 10, 8);
 const sporeMat = new THREE.MeshStandardMaterial({ color: '#b8ff66', emissive: '#7acc22', emissiveIntensity: 2.2 });
+markShared(sporeGeo, sporeMat, wallMaterial, doorMaterial, particleGeo);
 
 function fireSporeRing(e, count = SPORE_COUNT_IN_RING, offset = Math.random() * Math.PI) {
   sfx.spore();
@@ -1042,7 +1070,22 @@ aimLine.renderOrder = 9;
 scene.add(aimLine);
 let reticlePulse = 0;
 
+function animateDashRing() {
+  const ready = dashReadiness(elapsed, nextDashAt);
+  dashRing.material.opacity = ready >= 1 ? 0 : 0.55;
+  dashRing.material.color.set(ready >= 1 ? '#ffffff' : '#54dfd1');
+  dashRing.geometry.dispose();
+  dashRing.geometry = new THREE.RingGeometry(0.78, 0.86, 36, 1, 0, Math.max(0.01, ready) * Math.PI * 2);
+  if (ready >= 1 && !dashRing.userData.ready) { dashRing.userData.ready = true; burst(player.position, '#ffffff', 4, 2, 0.25, 0.4); }
+  if (ready < 1) dashRing.userData.ready = false;
+  if (combo > 0 && elapsed - comboAt > 3.5) {
+    combo = 0;
+    if (comboEl) comboEl.classList.remove('visible');
+  }
+}
+
 function animatePlayerBot() {
+  animateDashRing();
   const bot = playerVisual.model;
   const moving = keys.has('w') || keys.has('a') || keys.has('s') || keys.has('d') || keys.has('arrowup') || keys.has('arrowdown') || keys.has('arrowleft') || keys.has('arrowright');
   bot.position.y = 0.06 + Math.sin(elapsed * 4.2) * 0.04;
@@ -1080,6 +1123,7 @@ function addShake(mag, seconds) {
   shakeUntil = Math.max(shakeUntil, elapsed + seconds);
 }
 const projGeo = new THREE.SphereGeometry(0.17, 10, 10);
+markShared(projGeo);
 const projMat = new THREE.MeshBasicMaterial({ color: '#ff4444' });
 
 let weaponMode = 'lethal';
@@ -1088,6 +1132,56 @@ let kills = 0;
 let spares = 0;
 let playerHp = MAX_HP;
 let invulnerableUntil = 0;
+let dashUntil = 0;
+let nextDashAt = 0;
+let dashDir = new THREE.Vector3(0, 0, -1);
+let combo = 0;
+let comboAt = -99;
+const comboEl = document.querySelector('#combo');
+const dashRing = new THREE.Mesh(
+  new THREE.RingGeometry(0.78, 0.86, 36, 1, 0, Math.PI * 2),
+  new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.0, depthWrite: false }),
+);
+dashRing.rotation.x = -Math.PI / 2;
+dashRing.position.y = 0.05;
+player.add(dashRing);
+
+function registerResolve() {
+  const c = nextCombo(combo, elapsed, comboAt);
+  combo = c.combo;
+  comboAt = c.lastAt;
+  const label = comboLabel(combo);
+  if (comboEl) {
+    comboEl.textContent = combo >= 2 ? `x${combo} ${label}` : '';
+    comboEl.classList.toggle('visible', combo >= 2);
+    comboEl.classList.remove('pop');
+    void comboEl.offsetWidth;
+    comboEl.classList.add('pop');
+  }
+}
+
+function doDash() {
+  if (gameOver || won || transitioning || menu.isOpen()) return;
+  const d = tryDash(elapsed, nextDashAt);
+  if (!d) return;
+  nextDashAt = d.nextDashAt;
+  dashUntil = d.until;
+  invulnerableUntil = Math.max(invulnerableUntil, d.iframesUntil);
+  let dx = 0, dz = 0;
+  if (keys.has('w') || keys.has('arrowup')) dz -= 1;
+  if (keys.has('s') || keys.has('arrowdown')) dz += 1;
+  if (keys.has('a') || keys.has('arrowleft')) dx -= 1;
+  if (keys.has('d') || keys.has('arrowright')) dx += 1;
+  if (dx === 0 && dz === 0) {
+    const a = aimDirection(player.position, aimPoint, { x: 0, z: -1 });
+    dx = a.x; dz = a.z;
+  }
+  const len = Math.hypot(dx, dz) || 1;
+  dashDir.set(dx / len, 0, dz / len);
+  sfx.dash();
+  addShake(0.1, 0.1);
+  burst(player.position, '#8ff5ea', 8, 3, 0.35, 0.5);
+}
 let gameOver = false;
 let elapsed = 0;
 let frameId = 0;
@@ -1160,6 +1254,7 @@ function checkContactDamage() {
 }
 
 function damagePlayer() {
+  if (won || gameOver) return;
   const result = applyContactDamage({ hp: playerHp, invulnerableUntil }, elapsed, INVINCIBILITY_SECONDS);
   if (!result.hit) return;
   playerHp = result.hp;
@@ -1210,7 +1305,7 @@ function shoot() {
     const targetDir = new THREE.Vector3(dirXZ.x, 0, dirXZ.z);
     if (idx === 0) proj.add(new THREE.PointLight(weaponMode === 'lethal' ? '#ff4444' : '#54dfd1', 2.2, 3.5));
     scene.add(proj);
-    projectiles.push({ mesh: proj, dir: targetDir, age: 0, damage: playerStats.damage });
+    projectiles.push({ mesh: proj, dir: targetDir, age: 0, damage: playerStats.damage, mode: weaponMode });
   });
   sfx.shoot(weaponMode === 'lethal');
   reticlePulse = 1;
@@ -1226,6 +1321,14 @@ function update(delta) {
   if (keys.has('d') || keys.has('arrowright')) moveDir.x += 1;
   if (moveDir.x !== 0 || moveDir.z !== 0) {
     const moved = movePlayer(player.position, moveDir, delta, (elapsed < overdriveUntil ? PLAYER_SPEED * OVERDRIVE_SPEED_MULT : PLAYER_SPEED) * playerStats.speedMult);
+    if (elapsed < dashUntil) {
+      const step = (DASH_DISTANCE / DASH_SECONDS) * delta;
+      moved.x += dashDir.x * step;
+      moved.z += dashDir.z * step;
+      moved.x = clamp(moved.x, -9.4, 9.4);
+      moved.z = clamp(moved.z, -9.4, 9.4);
+      if (Math.random() < 0.8) burst(player.position, '#54dfd1', 1, 1.2, 0.3, 0.55);
+    }
     const resolved = { x: moved.x, z: moved.z };
     pushOutOfObstacles(resolved, 0.35);
     player.position.set(resolved.x, 0, resolved.z);
@@ -1317,10 +1420,20 @@ function update(delta) {
           if (e.hp > 0) break;
           bossFill.style.width = '0%';
           addShake(0.7, 0.5);
-          enemies.forEach(x => { if (x !== e && x.status === 'active') { x.status = 'killed'; x.state.status = 'killed'; x.removeAt = elapsed + 0.2; } });
+          enemies.forEach(x => {
+            if (x !== e && x.status === 'active') {
+              x.status = 'killed'; x.state.status = 'killed'; x.removeAt = elapsed + 0.2;
+              kills++;
+              burst(x.root.position, '#c9a8ff', 8, 4);
+            }
+          });
+          sporeShots.forEach(sh => { burst(sh.mesh.position, '#b8ff66', 2, 2, 0.3, 0.6); scene.remove(sh.mesh); });
+          sporeShots.length = 0;
+          invulnerableUntil = Math.max(invulnerableUntil, elapsed + 3);
           burst(e.root.position, '#ffffff', 40, 8, 0.9, 1.5);
         }
-        if (e.kind === 'brute' && weaponMode === 'lethal') {
+        const shotMode = p.mode || weaponMode;
+        if (e.kind === 'brute' && shotMode === 'lethal') {
           if (!applyBruteDamage(e, p.damage || 1)) {
             sfx.hit();
             startFlash(e, '#ffffff', HIT_FLASH_SECONDS);
@@ -1329,7 +1442,7 @@ function update(delta) {
             break;
           }
         }
-        const outcome = resolveEnemyHit(e, weaponMode);
+        const outcome = resolveEnemyHit(e, shotMode);
         disposeEnemyEffects(e, scene);
         e.model.visible = true;
         e.root.scale.setScalar(e.state.scale || 1);
@@ -1337,11 +1450,13 @@ function update(delta) {
         if (outcome === 'killed') {
           e.removeAt = elapsed + KNOCKBACK_SECONDS;
           kills++;
+          registerResolve();
           addShake(0.22, 0.2);
           sfx.kill();
         } else {
           tintModel(e.model, SPARE_COLOR);
           spares++;
+          registerResolve();
           sfx.spare();
         }
         burst(e.root.position, outcome === 'killed' ? '#ff6578' : SPARE_COLOR, outcome === 'killed' ? 16 : 10, outcome === 'killed' ? 5 : 3);
@@ -1353,8 +1468,13 @@ function update(delta) {
         break;
       }
     }
+    if (obstacles.some(o => planarDistance(p.mesh.position, o) < OBSTACLE_RADIUS * 0.8)) {
+      burst(p.mesh.position, '#9fb3c4', 4, 2.5, 0.25, 0.5);
+      p.age = 100;
+    }
     if (p.age > 2) {
       scene.remove(p.mesh);
+      p.mesh.material.dispose();
       projectiles.splice(i, 1);
     }
   }
@@ -1406,6 +1526,7 @@ function animate() {
 window.addEventListener('keydown', e => {
   unlockAudio();
   const k = e.key.toLowerCase();
+  if (e.key === 'Shift') { doDash(); return; }
   if (k === 'm') { showToast(toggleMute() ? 'SOUND OFF' : 'SOUND ON'); return; }
   if (gameOver || won) {
     if (e.key === ' ') e.preventDefault();
@@ -1413,7 +1534,7 @@ window.addEventListener('keydown', e => {
     return;
   }
   keys.add(k);
-  if (k === 'q') toggleWeaponMode();
+  if (k === 'q' && !e.repeat) toggleWeaponMode();
   if (e.key === ' ') { e.preventDefault(); firing = true; shoot(); }
 });
 window.addEventListener('keyup', e => {
@@ -1425,6 +1546,7 @@ window.addEventListener('mousemove', e => {
   mouseNdc.y = -(e.clientY / window.innerHeight) * 2 + 1;
   hasMouseAim = true;
 });
+mount.addEventListener('contextmenu', e => { e.preventDefault(); doDash(); });
 mount.addEventListener('mousedown', e => {
   unlockAudio(); if (e.button === 0) { firing = true; shoot(); } });
 window.addEventListener('mouseup', e => { if (e.button === 0) firing = false; });
@@ -1450,6 +1572,8 @@ window.__figutronDebug = {
   get obstacles() { return obstacles; },
   get aimPoint() { return aimPoint; },
   get stats() { return playerStats; },
+  get combo() { return combo; },
+  doDash,
   get biome() { return activeBiome; },
   get pedestals() { return pedestals; },
   get ownedItems() { return ownedItems; },
