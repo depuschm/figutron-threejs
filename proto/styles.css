@@ -163,7 +163,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .victory-button kbd { border-color: rgba(84, 223, 209, .25); color: #8fd9d0; background: transparent; }
 
 /* Boss bar + build list */
-.boss-bar { position: absolute; z-index: 3; top: 84px; left: 50%; transform: translateX(-50%); width: min(520px, 60vw); text-align: center; opacity: 0; visibility: hidden; transition: opacity .4s; }
+.boss-bar { position: absolute; z-index: 3; top: 138px; left: 50%; transform: translateX(-50%); width: min(520px, 60vw); text-align: center; opacity: 0; visibility: hidden; transition: opacity .4s; }
 .boss-bar.visible { opacity: 1; visibility: visible; }
 .boss-name { margin-bottom: 6px; font: 600 12px 'Space Grotesk', sans-serif; letter-spacing: .32em; color: #d9c4ff; text-shadow: 0 0 14px rgba(160, 112, 255, .6); }
 .boss-track { height: 8px; border: 1px solid rgba(201, 168, 255, .35); border-radius: 2px; background: rgba(8, 6, 20, .8); overflow: hidden; }
@@ -175,7 +175,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .build.visible { opacity: 1; }
 
 /* Combo */
-.combo { position: absolute; z-index: 3; top: 118px; left: 50%; transform: translateX(-50%); font: 700 26px 'Space Grotesk', sans-serif; letter-spacing: .18em; color: #ffe27a; text-shadow: 0 0 18px rgba(255, 190, 60, .65); opacity: 0; pointer-events: none; transition: opacity .3s; }
+.combo { position: absolute; z-index: 3; top: 184px; left: 50%; transform: translateX(-50%); font: 700 26px 'Space Grotesk', sans-serif; letter-spacing: .18em; color: #ffe27a; text-shadow: 0 0 18px rgba(255, 190, 60, .65); opacity: 0; pointer-events: none; transition: opacity .3s; }
 .combo.visible { opacity: 1; }
 .combo.pop { animation: comboPop .28s ease-out; }
 @keyframes comboPop { 0% { transform: translateX(-50%) scale(1.5); } 100% { transform: translateX(-50%) scale(1); } }
