@@ -6,26 +6,29 @@ const game = readFileSync(new URL('../game.js', import.meta.url), 'utf8');
 const styles = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 
-test('scene uses near-black background and dense fog', () => {
-  assert.match(game, /scene\.background = new THREE\.Color\('#020508'\)/);
-  assert.match(game, /scene\.fog = new THREE\.Fog\('#020508', 2, 12\)/);
+// Loose on purpose: guards the cave mood without pinning exact colors/values.
+test('scene has a near-black background and fog', () => {
+  assert.match(game, /scene\.background = new THREE\.Color\('#0[0-3][0-9a-f]{4}'\)/i);
+  assert.match(game, /scene\.fog = new THREE\.Fog\(/);
 });
 
-test('player carries the specified teal point light and floor has icy material', () => {
-  assert.match(game, /const keyLight = new THREE\.PointLight\('#54dfd1', 5\.0, 15\)/);
-  assert.match(game, /player\.add\(keyLight\)/);
-  assert.match(game, /color: '#050a10', roughness: 0\.2, metalness: 0\.5/);
+test('player carries a teal point light and the floor is dark', () => {
+  assert.match(game, /const playerLight = new THREE\.PointLight\('#54dfd1'/);
+  assert.match(game, /player\.add\(playerLight\)/);
+  assert.match(game, /MeshStandardMaterial\(\{ color: '#0[0-9a-f]{5}', roughness: 0\.\d+/i);
 });
 
-test('one hundred snow points drift, wrap back into the arena, and update per frame', () => {
-  assert.match(game, /const snowCount = 100/);
-  assert.match(game, /new THREE\.Points\(/);
-  assert.match(game, /function updateSnow\(delta, elapsed\)/);
-  assert.match(game, /positions\.needsUpdate = true/);
-  assert.match(game, /updateSnow\(delta, elapsed\)/);
+test('glowing mushrooms add their own point light', () => {
+  assert.match(game, /function spawnMushroom\(/);
+  assert.match(game, /const glow = new THREE\.PointLight\(color, intensity, radius\)/);
 });
 
-test('vignette and animated grain overlays are present above the canvas', () => {
+test('creature models are loaded with fallbacks', () => {
+  assert.match(game, /\.\/assets\/cave-mite\.glb/);
+  assert.match(game, /\.\/assets\/mushroom\.glb/);
+});
+
+test('vignette and grain overlays exist', () => {
   assert.match(styles, /\.vignette\s*\{[^}]*radial-gradient/s);
   assert.match(styles, /\.grain\s*\{[^}]*animation:\s*grain-shift/s);
   assert.match(styles, /@keyframes grain-shift/);

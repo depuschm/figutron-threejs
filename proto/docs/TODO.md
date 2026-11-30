@@ -16,6 +16,10 @@
 - [ ] Arena boundary feedback — visible border or bounce
 - [ ] Enemy variety — second type with different behavior
 - [x] Integrate map-gen.mjs into game: room rendering, door transitions, minimap (2026-10-01)
+- [x] Cave-mite and mushroom models generated (2026-11-30, `generate_creatures.py`)
+- [x] Playtested live: doors, combat room, shooting, damage HUD, minimap (2026-11-30)
+- [x] Rewrote stale `visual-atmosphere` test to match the cave look (2026-11-30)
+- [ ] Playtest boss room and end screen
 - [ ] Boss room: real boss enemy instead of 5 scaled-up contacts
 - [ ] More item types (currently only the +2 integrity repair orb)
 

@@ -9,7 +9,8 @@
 ## 3D Assets
 - `player.glb` — [Author / source]
 - `enemy.glb` — [Author / source]
-- `cave-mite.glb` — [Author / source]
+- `cave-mite.glb` — procedurally generated (`generate_creatures.py`, trimesh)
+- `mushroom.glb` — procedurally generated (`generate_creatures.py`, trimesh)
 - `wall.glb` — [Author / source]
 
 ## Tools & Engines

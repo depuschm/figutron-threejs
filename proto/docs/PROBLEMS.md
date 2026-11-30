@@ -45,3 +45,17 @@
 ### [P-09] Small-viewport HUD crowding
 **Symptom:** Below ~480 px viewport height the left column touches the controls footer.  
 **Suggested fix:** Responsive HUD grid, or collapse the mission card on short screens.
+
+---
+
+## Incident log
+
+### [P-10] ✅ FIXED (2026-11-30) — Live build crashed with `SyntaxError` at game.js:215
+**Cause:** the GitHub integration truncates/corrupts large inline payloads (~15 KB+), so recommits of `game.js` introduced `endFlash<TAB>e);`.
+**Fix:** push with git CLI instead of integration blobs; verify the live file with `node --check` and a browser load before calling anything done.
+
+### [P-11] ✅ FIXED (2026-11-30) — `cave-mite.glb` / `mushroom.glb` returned 404
+**Fix:** generated with `proto/generate_creatures.py` (trimesh, no Blender) and committed.
+
+### [P-12] Cave-mite damage may be too harsh
+**Symptom:** lost 3 of 5 HP in a few seconds in the first combat room. Needs a balance pass.
