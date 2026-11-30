@@ -170,3 +170,10 @@ test('combo grows inside the window and resets outside it', () => {
   assert.equal(comboLabel(12), 'UNSTOPPABLE');
   assert.equal(comboLabel(1), '');
 });
+
+test('pierce and glide items stack on stats', () => {
+  const a = applyItem(applyItem(BASE_STATS, 'pierce'), 'pierce');
+  assert.equal(a.pierce, 2);
+  assert.ok(applyItem(BASE_STATS, 'glide').dashCdMult < 1);
+  assert.ok(tryDash(5, 0, 0.5).nextDashAt - 5 < 1.1);
+});

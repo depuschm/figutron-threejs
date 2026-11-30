@@ -1054,6 +1054,8 @@ let hasMouseAim = false;
 let firing = false;
 let nextFireAt = 0;
 let shakeUntil = 0;
+let hitStopUntil = 0;
+function hitStop(seconds) { hitStopUntil = Math.max(hitStopUntil, performance.now() + seconds * 1000); }
 let shakeMag = 0;
 const reticle = new THREE.Mesh(
   new THREE.RingGeometry(0.28, 0.36, 28),
@@ -1176,7 +1178,7 @@ function registerResolve() {
 
 function doDash() {
   if (gameOver || won || transitioning || menu.isOpen()) return;
-  const d = tryDash(elapsed, nextDashAt);
+  const d = tryDash(elapsed, nextDashAt, playerStats.dashCdMult);
   if (!d) return;
   nextDashAt = d.nextDashAt;
   dashUntil = d.until;
@@ -1319,7 +1321,7 @@ function shoot() {
     const targetDir = new THREE.Vector3(dirXZ.x, 0, dirXZ.z);
     if (idx === 0) proj.add(new THREE.PointLight(weaponMode === 'lethal' ? '#ff4444' : '#54dfd1', 2.2, 3.5));
     scene.add(proj);
-    projectiles.push({ mesh: proj, dir: targetDir, age: 0, damage: playerStats.damage, mode: weaponMode });
+    projectiles.push({ mesh: proj, dir: targetDir, age: 0, damage: playerStats.damage, mode: weaponMode, pierce: playerStats.pierce, hitSet: new Set() });
   });
   sfx.shoot(weaponMode === 'lethal');
   reticlePulse = 1;
@@ -1421,7 +1423,7 @@ function update(delta) {
     p.age += delta;
     p.mesh.position.addScaledVector(p.dir, PROJECTILE_SPEED * delta);
     for (const e of enemies) {
-      if (e.status !== 'active') continue;
+      if (e.status !== 'active' || (p.hitSet && p.hitSet.has(e))) continue;
       const hitRadius = e.kind === 'boss' ? 1.9 : e.kind === 'brute' ? 0.85 : 0.7;
       if (planarDistance(p.mesh.position, e.root.position) < hitRadius) {
         if (e.kind === 'boss') {
@@ -1433,6 +1435,7 @@ function update(delta) {
           p.age = 100;
           if (e.hp > 0) break;
           bossFill.style.width = '0%';
+          hitStop(0.25);
           addShake(0.7, 0.5);
           enemies.forEach(x => {
             if (x !== e && x.status === 'active') {
@@ -1465,6 +1468,7 @@ function update(delta) {
           e.removeAt = elapsed + KNOCKBACK_SECONDS;
           kills++;
           registerResolve();
+          hitStop(0.045);
           addShake(0.22, 0.2);
           sfx.kill();
         } else {
@@ -1477,8 +1481,10 @@ function update(delta) {
         spawnDrop(rollDrop(outcome), e.root.position);
         startFlash(e, '#ffffff', HIT_FLASH_SECONDS);
         startKnockback(e, p.mesh.position, p.dir);
-        p.age = 100;
+        p.hitSet.add(e);
         updateStats();
+        if (p.pierce > 0 && e.kind !== 'brute') { p.pierce--; continue; }
+        p.age = 100;
         break;
       }
     }
@@ -1525,7 +1531,7 @@ function updateStats() {
 function animate() {
   frameId = requestAnimationFrame(animate);
   const delta = Math.min(clock.getDelta(), 0.1);
-  if (menu.isOpen()) { renderer.render(scene, camera); return; }
+  if (menu.isOpen() || performance.now() < hitStopUntil) { renderer.render(scene, camera); return; }
   elapsed += delta;
   if (biomeFade) {
     const t = Math.min(1, (performance.now() - biomeFade.start) / 700);
@@ -1587,6 +1593,7 @@ window.__figutronDebug = {
   get obstacles() { return obstacles; },
   get aimPoint() { return aimPoint; },
   get stats() { return playerStats; },
+  get projectiles() { return projectiles; },
   get combo() { return combo; },
   doDash,
   get biome() { return activeBiome; },

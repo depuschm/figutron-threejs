@@ -83,7 +83,7 @@ export function aimDirection(from, to, fallback = { x: 0, z: -1 }) {
 }
 
 // ---- Items ----
-export const BASE_STATS = { cooldown: FIRE_COOLDOWN, shots: 1, damage: 1, speedMult: 1 };
+export const BASE_STATS = { cooldown: FIRE_COOLDOWN, shots: 1, damage: 1, speedMult: 1, pierce: 0, dashCdMult: 1 };
 
 export const ITEMS = {
   repair:  { id: 'repair',  name: 'REPAIR KIT',   tag: 'mercy',   desc: '+2 integrity now' },
@@ -91,6 +91,8 @@ export const ITEMS = {
   rapid:   { id: 'rapid',   name: 'RAPID COIL',   tag: 'neutral', desc: 'Fire 35% faster' },
   spread:  { id: 'spread',  name: 'SPREAD CORE',  tag: 'wrath',   desc: '+2 shots in a fan' },
   heavy:   { id: 'heavy',   name: 'HEAVY ROUNDS', tag: 'wrath',   desc: '+1 damage (bosses hurt more)' },
+  pierce:  { id: 'pierce',  name: 'PHASE LANCE',  tag: 'wrath',   desc: 'Shots pierce 1 more enemy' },
+  glide:   { id: 'glide',   name: 'GLIDE DRIVE',  tag: 'mercy',   desc: 'Dash recharges 35% faster' },
 };
 
 // Returns a new stats object; 'repair' is handled by the caller (instant heal).
@@ -100,6 +102,8 @@ export function applyItem(stats, id) {
   if (id === 'rapid') s.cooldown = +(s.cooldown * 0.65).toFixed(4);
   if (id === 'spread') s.shots += 2;
   if (id === 'heavy') s.damage += 1;
+  if (id === 'pierce') s.pierce += 1;
+  if (id === 'glide') s.dashCdMult = +(s.dashCdMult * 0.65).toFixed(3);
   return s;
 }
 
@@ -136,9 +140,9 @@ export const DASH_DISTANCE = 3.2;
 export const DASH_IFRAMES = 0.28;
 
 // Returns dash state {startedAt, until, nextDashAt} or null if still cooling down.
-export function tryDash(now, nextDashAt) {
+export function tryDash(now, nextDashAt, cdMult = 1) {
   if (now < nextDashAt) return null;
-  return { until: now + DASH_SECONDS, nextDashAt: now + DASH_COOLDOWN, iframesUntil: now + DASH_IFRAMES };
+  return { until: now + DASH_SECONDS, nextDashAt: now + DASH_COOLDOWN * cdMult, iframesUntil: now + DASH_IFRAMES };
 }
 
 // Fraction (0..1) of the cooldown that has recharged.
