@@ -45,3 +45,25 @@ export function knockbackDistance(elapsed, duration, distance) {
   const t = clamp(elapsed / duration, 0, 1);
   return distance * (1 - (1 - t) * (1 - t));
 }
+
+export const DROP_CHANCE = 0.5;
+export const OVERDRIVE_SECONDS = 5;
+export const OVERDRIVE_SPEED_MULT = 1.4;
+
+// A resolved enemy may drop a reward. Spared -> 'mercy' (heal), killed -> 'overdrive' (speed).
+export function rollDrop(status, random = Math.random, chance = DROP_CHANCE) {
+  if (status !== 'spared' && status !== 'killed') return null;
+  if (random() >= chance) return null;
+  return status === 'spared' ? 'mercy' : 'overdrive';
+}
+
+// Ending is decided by how the run was resolved.
+export function endingFor(kills, spares) {
+  const total = kills + spares;
+  if (total === 0) return { id: 'ghost', title: 'GHOST PROTOCOL', blurb: 'You walked through without a fight.' };
+  if (kills === 0) return { id: 'pacifist', title: 'PACIFIST', blurb: 'Every contact walked away. The cave remembers your mercy.' };
+  if (spares === 0) return { id: 'executioner', title: 'EXECUTIONER', blurb: 'Nothing was left standing. The cave is silent.' };
+  return spares >= kills
+    ? { id: 'warden', title: 'WARDEN', blurb: 'You chose mercy more often than not.' }
+    : { id: 'hunter', title: 'HUNTER', blurb: 'You cut down more than you spared.' };
+}

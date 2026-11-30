@@ -102,6 +102,19 @@
           <button id="reboot-button" class="reboot-button" type="button">REBOOT <kbd>R</kbd></button>
         </div>
       </div>
+      <div id="victory" class="victory" role="alert" aria-hidden="true" data-ending="">
+        <div class="victory-inner">
+          <div class="victory-eyebrow"><span class="victory-line"></span> SECTOR CLEARED <span class="victory-line"></span></div>
+          <div id="victory-title" class="victory-title">PACIFIST</div>
+          <p id="victory-blurb" class="victory-sub"></p>
+          <div class="victory-stats">
+            <div><span id="victory-kills">00</span><label>Neutralized</label></div>
+            <div><span id="victory-spares">00</span><label>Spared</label></div>
+            <div><span id="victory-rooms">0/0</span><label>Rooms seen</label></div>
+          </div>
+          <button id="victory-button" class="victory-button" type="button" onclick="window.location.reload()">NEW RUN <kbd>R</kbd></button>
+        </div>
+      </div>
       <div id="transition-overlay" aria-hidden="true"></div>
     </main>
     <script type="module" src="./game.js"></script>

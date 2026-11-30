@@ -9,6 +9,8 @@ import {
   normalizeDirection,
   planarDistance,
   resolveEnemyHit,
+  rollDrop,
+  endingFor,
 } from '../game-rules.mjs';
 
 test('movement stays inside the arena boundary', () => {
@@ -75,4 +77,19 @@ test('knockback eases out and ends exactly at the full distance', () => {
   const half = knockbackDistance(0.075, 0.15, 1.5);
   assert.ok(half > 0.75 && half < 1.5);
   assert.equal(knockbackDistance(-1, 0.15, 1.5), 0);
+});
+
+test('spared enemies can drop mercy, killed enemies can drop overdrive', () => {
+  assert.equal(rollDrop('spared', () => 0), 'mercy');
+  assert.equal(rollDrop('killed', () => 0), 'overdrive');
+  assert.equal(rollDrop('spared', () => 0.99), null);
+  assert.equal(rollDrop('active', () => 0), null);
+});
+
+test('endings depend on the spare/kill ratio', () => {
+  assert.equal(endingFor(0, 0).id, 'ghost');
+  assert.equal(endingFor(0, 5).id, 'pacifist');
+  assert.equal(endingFor(5, 0).id, 'executioner');
+  assert.equal(endingFor(2, 3).id, 'warden');
+  assert.equal(endingFor(4, 1).id, 'hunter');
 });

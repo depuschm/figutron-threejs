@@ -143,3 +143,21 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
   .control-group { gap: 4px; }
   .weapon-card { bottom: 105px; }
 }
+
+/* Victory / end screen */
+.victory { position: absolute; z-index: 5; inset: 0; display: grid; place-items: center; background: radial-gradient(ellipse at center, rgba(6, 36, 34, .82) 0%, rgba(4, 8, 14, .95) 62%, #020408 100%); backdrop-filter: blur(3px); opacity: 0; visibility: hidden; transition: opacity .5s, visibility .5s; }
+.victory.visible { opacity: 1; visibility: visible; transition: opacity .5s, visibility 0s; }
+.victory-inner { text-align: center; padding: 0 24px; }
+.victory-eyebrow { display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--cyan); font: 9px 'DM Mono', monospace; letter-spacing: .2em; }
+.victory-line { height: 1px; width: 22px; background: var(--cyan); box-shadow: 0 0 7px rgba(84, 223, 209, .6); }
+.victory-title { margin: 16px 0 12px; font: 600 clamp(30px, 7vw, 52px) 'Space Grotesk', sans-serif; letter-spacing: .14em; color: var(--ink); text-shadow: 0 0 26px rgba(84, 223, 209, .5); }
+.victory[data-ending="executioner"] .victory-title, .victory[data-ending="hunter"] .victory-title { text-shadow: 0 0 26px rgba(255, 101, 120, .55); }
+.victory[data-ending="pacifist"] .victory-title, .victory[data-ending="warden"] .victory-title { text-shadow: 0 0 26px rgba(100, 232, 162, .55); }
+.victory-sub { margin: 0 0 22px; color: #9aabba; font: 10px 'DM Mono', monospace; letter-spacing: .1em; }
+.victory-stats { display: flex; justify-content: center; gap: 34px; margin: 0 0 26px; }
+.victory-stats div { display: grid; gap: 4px; }
+.victory-stats span { font: 600 26px 'Space Grotesk', sans-serif; color: var(--ink); }
+.victory-stats label { color: var(--muted); font: 9px 'DM Mono', monospace; letter-spacing: .16em; text-transform: uppercase; }
+.victory-button { display: inline-flex; align-items: center; gap: 10px; height: 34px; padding: 0 12px 0 14px; border: 1px solid rgba(84, 223, 209, .35); border-radius: 3px; color: #c4fff8; background: rgba(84, 223, 209, .08); cursor: pointer; font: 10px 'DM Mono', monospace; letter-spacing: .14em; }
+.victory-button:hover, .victory-button:focus-visible { background: rgba(84, 223, 209, .16); outline: none; }
+.victory-button kbd { border-color: rgba(84, 223, 209, .25); color: #8fd9d0; background: transparent; }

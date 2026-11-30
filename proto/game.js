@@ -8,6 +8,10 @@ import {
   movePlayer,
   planarDistance,
   resolveEnemyHit,
+  rollDrop,
+  endingFor,
+  OVERDRIVE_SECONDS,
+  OVERDRIVE_SPEED_MULT,
 } from './game-rules.mjs';
 import { generateMap } from './map-gen.mjs';
 
@@ -61,6 +65,16 @@ const transitionOverlay = document.querySelector('#transition-overlay');
 const minimap = document.querySelector('#minimap');
 const minimapCtx = minimap.getContext('2d');
 const roomTypeLabel = document.querySelector('#room-type');
+const victoryOverlay = document.querySelector('#victory');
+const DROP_LIFETIME = 9;
+const DROP_RANGE = 0.8;
+const DROP_KINDS = {
+  mercy: { color: '#64e8a2', toast: 'MERCY · +1 INTEGRITY' },
+  overdrive: { color: '#ff6578', toast: 'OVERDRIVE · SPEED BOOST' },
+};
+const drops = [];
+let overdriveUntil = 0;
+let won = false;
 
 const map = generateMap(Date.now());
 const roomsById = new Map(map.rooms.map(room => [room.id, room]));
@@ -335,6 +349,7 @@ function loadRoom(roomId, entry = null) {
   if (roomGroup) scene.remove(roomGroup);
   projectiles.forEach(p => scene.remove(p.mesh));
   projectiles.length = 0;
+  drops.length = 0;
   roomGroup = new THREE.Group();
   scene.add(roomGroup);
 
@@ -404,6 +419,58 @@ function checkPickup() {
   playerHp = Math.min(MAX_HP, playerHp + PICKUP_HEAL);
   updateHp();
   showToast(`REPAIR ORB · +${PICKUP_HEAL} INTEGRITY`);
+}
+
+function spawnDrop(kind, position) {
+  if (!kind) return;
+  const { color } = DROP_KINDS[kind];
+  const orb = new THREE.Mesh(
+    new THREE.SphereGeometry(0.22, 14, 12),
+    new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 2.2 }),
+  );
+  orb.position.set(position.x, 0.55, position.z);
+  orb.add(new THREE.PointLight(color, 3, 4));
+  roomGroup.add(orb);
+  drops.push({ kind, mesh: orb, expiresAt: elapsed + DROP_LIFETIME });
+}
+
+function checkDrops() {
+  for (let i = drops.length - 1; i >= 0; i--) {
+    const d = drops[i];
+    d.mesh.position.y = 0.55 + Math.sin(elapsed * 4 + i) * 0.08;
+    const left = d.expiresAt - elapsed;
+    d.mesh.visible = left > 2 || Math.floor(elapsed * 8) % 2 === 0;
+    const collected = planarDistance(player.position, d.mesh.position) < DROP_RANGE;
+    if (collected) {
+      if (d.kind === 'mercy') {
+        playerHp = Math.min(MAX_HP, playerHp + 1);
+        updateHp();
+      } else {
+        overdriveUntil = elapsed + OVERDRIVE_SECONDS;
+      }
+      showToast(DROP_KINDS[d.kind].toast);
+    }
+    if (collected || left <= 0) {
+      roomGroup.remove(d.mesh);
+      drops.splice(i, 1);
+    }
+  }
+}
+
+function showVictory() {
+  if (won) return;
+  won = true;
+  keys.clear();
+  const ending = endingFor(kills, spares);
+  victoryOverlay.querySelector('#victory-title').textContent = ending.title;
+  victoryOverlay.querySelector('#victory-blurb').textContent = ending.blurb;
+  victoryOverlay.querySelector('#victory-kills').textContent = String(kills).padStart(2, '0');
+  victoryOverlay.querySelector('#victory-spares').textContent = String(spares).padStart(2, '0');
+  victoryOverlay.querySelector('#victory-rooms').textContent = `${visitedRooms.size}/${map.rooms.length}`;
+  victoryOverlay.dataset.ending = ending.id;
+  victoryOverlay.classList.add('visible');
+  victoryOverlay.setAttribute('aria-hidden', 'false');
+  victoryOverlay.querySelector('button').focus();
 }
 
 function renderMinimap() {
@@ -590,7 +657,7 @@ function toggleWeaponMode() {
 }
 
 function shoot() {
-  if (gameOver) return;
+  if (gameOver || won) return;
   const proj = new THREE.Mesh(projGeo, projMat.clone());
   proj.position.copy(player.position);
   proj.position.y = 0.5;
@@ -615,7 +682,7 @@ function update(delta) {
   if (keys.has('a') || keys.has('arrowleft'))  moveDir.x -= 1;
   if (keys.has('d') || keys.has('arrowright')) moveDir.x += 1;
   if (moveDir.x !== 0 || moveDir.z !== 0) {
-    const moved = movePlayer(player.position, moveDir, delta, PLAYER_SPEED);
+    const moved = movePlayer(player.position, moveDir, delta, elapsed < overdriveUntil ? PLAYER_SPEED * OVERDRIVE_SPEED_MULT : PLAYER_SPEED);
     player.position.set(moved.x, 0, moved.z);
     player.rotation.y = Math.atan2(moveDir.x, moveDir.z);
   }
@@ -644,6 +711,7 @@ function update(delta) {
   updateFlash(playerVisual);
   checkContactDamage();
   checkPickup();
+  checkDrops();
 
   for (let i = projectiles.length - 1; i >= 0; i--) {
     const p = projectiles[i];
@@ -661,6 +729,7 @@ function update(delta) {
           tintModel(e.model, SPARE_COLOR);
           spares++;
         }
+        spawnDrop(rollDrop(outcome), e.root.position);
         startFlash(e, '#ffffff', HIT_FLASH_SECONDS);
         startKnockback(e, p.mesh.position, p.dir);
         p.age = 100;
@@ -696,6 +765,7 @@ function updateStats() {
     unlockDoors();
     const isBoss = roomsById.get(currentRoomId).type === 'Boss';
     showToast(isBoss ? 'SECTOR CLEARED · BOSS RESOLVED' : 'ROOM CLEAR · DOORS OPEN');
+    if (isBoss) setTimeout(showVictory, 1800);
   }
 }
 
@@ -709,7 +779,7 @@ function animate() {
 
 window.addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
-  if (gameOver) {
+  if (gameOver || won) {
     if (e.key === ' ') e.preventDefault();
     if (k === 'r') window.location.reload();
     return;
@@ -735,6 +805,10 @@ window.__figutronDebug = {
   get currentRoom() { return roomsById.get(currentRoomId); },
   get hp() { return playerHp; },
   get gameOver() { return gameOver; },
+  get won() { return won; },
+  get drops() { return drops; },
+  showVictory,
+  stats: () => ({ kills, spares }),
   loadRoom,
 };
 
