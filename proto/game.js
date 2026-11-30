@@ -401,6 +401,9 @@ function applyEnemyModel(e, model) {
 }
 
 function bossIntro(e) {
+  const card = document.querySelector('#boss-card');
+  if (card) { card.classList.remove('show'); void card.offsetWidth; card.classList.add('show'); }
+  sfx.boss();
   bossBar.classList.add('visible');
   bossNameEl.textContent = 'THE HOLLOW QUEEN';
   bossFill.style.width = '100%';
@@ -1055,6 +1058,8 @@ let firing = false;
 let nextFireAt = 0;
 let shakeUntil = 0;
 let hitStopUntil = 0;
+let slowMoUntil = 0;
+function slowMo(seconds) { slowMoUntil = performance.now() + seconds * 1000; }
 function hitStop(seconds) { hitStopUntil = Math.max(hitStopUntil, performance.now() + seconds * 1000); }
 let shakeMag = 0;
 const reticle = new THREE.Mesh(
@@ -1397,6 +1402,11 @@ function update(delta) {
       return;
     }
     if (e.status !== 'active') return;
+    const arrive = clamp((elapsed - roomEnteredAt) / ROOM_ENTRY_GRACE, 0, 1);
+    if (arrive < 1 && e.kind !== 'boss') {
+      e.root.scale.setScalar(Math.max(0.05, arrive) * (e.state.scale || 1));
+      if (!e.arrived && arrive > 0.05) { e.arrived = true; burst(e.root.position, e.kind === 'spore' ? '#b8ff66' : '#ffd88a', 6, 2.2, 0.4, 0.4); }
+    }
     const d = player.position.distanceTo(e.root.position);
     if (e.kind === 'boss') {
       updateBoss(e, delta, d);
@@ -1456,6 +1466,7 @@ function update(delta) {
           if (e.hp > 0) break;
           bossFill.style.width = '0%';
           hitStop(0.25);
+          slowMo(1.4);
           addShake(0.7, 0.5);
           enemies.forEach(x => {
             if (x !== e && x.status === 'active') {
@@ -1550,7 +1561,7 @@ function updateStats() {
 
 function animate() {
   frameId = requestAnimationFrame(animate);
-  const delta = Math.min(clock.getDelta(), 0.1);
+  const delta = Math.min(clock.getDelta(), 0.1) * (performance.now() < slowMoUntil ? 0.3 : 1);
   if (menu.isOpen() || performance.now() < hitStopUntil) { renderer.render(scene, camera); return; }
   elapsed += delta;
   if (biomeFade) {

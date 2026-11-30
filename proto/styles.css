@@ -187,3 +187,11 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 body.low-hp .vignette { animation: lowHp 1s ease-in-out infinite; }
 @keyframes lowHp { 0%, 100% { box-shadow: inset 0 0 120px rgba(255, 30, 50, .15); } 50% { box-shadow: inset 0 0 180px rgba(255, 30, 50, .45); } }
 @media (prefers-reduced-motion: reduce) { .hurt-flash.on, body.low-hp .vignette { animation: none; } }
+
+/* Boss title card */
+.boss-card { position: absolute; z-index: 4; left: 0; right: 0; top: 36%; text-align: center; pointer-events: none; opacity: 0; }
+.boss-card span { display: block; font: 700 clamp(28px, 6vw, 56px) 'Space Grotesk', sans-serif; letter-spacing: .3em; color: #e6d8ff; text-shadow: 0 0 30px rgba(160, 112, 255, .8); }
+.boss-card small { display: block; margin-top: 8px; font: 11px 'DM Mono', monospace; letter-spacing: .4em; color: #a99bd0; text-transform: uppercase; }
+.boss-card.show { animation: bossCard 2.6s ease-out; }
+@keyframes bossCard { 0% { opacity: 0; transform: scale(1.25); letter-spacing: .6em; } 15% { opacity: 1; transform: scale(1); } 75% { opacity: 1; } 100% { opacity: 0; transform: scale(.97); } }
+@media (prefers-reduced-motion: reduce) { .boss-card.show { animation: none; opacity: 1; } }
