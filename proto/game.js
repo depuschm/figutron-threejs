@@ -1113,12 +1113,28 @@ function animatePlayerBot() {
   if (gun) gun.position.z = 0.05 - Math.max(0, (nextFireAt - elapsed) / playerStats.cooldown) * 0.12;
 }
 
+function keyboardAimDir() {
+  let dx = 0, dz = 0;
+  if (aimKeys.has('i')) dz -= 1;
+  if (aimKeys.has('k')) dz += 1;
+  if (aimKeys.has('j')) dx -= 1;
+  if (aimKeys.has('l')) dx += 1;
+  return dx || dz ? { x: dx, z: dz } : null;
+}
+
 function updateAim() {
-  aimRaycaster.setFromCamera(mouseNdc, camera);
-  const hit = aimRaycaster.ray.intersectPlane(groundPlane, aimPoint);
-  if (hit) {
-    aimPoint.x = clamp(aimPoint.x, -9.5, 9.5);
-    aimPoint.z = clamp(aimPoint.z, -9.5, 9.5);
+  const kd = keyboardAimDir();
+  if (kd) {
+    const len = Math.hypot(kd.x, kd.z);
+    aimPoint.set(clamp(player.position.x + (kd.x / len) * 6, -9.5, 9.5), 0, clamp(player.position.z + (kd.z / len) * 6, -9.5, 9.5));
+    shoot();
+  } else {
+    aimRaycaster.setFromCamera(mouseNdc, camera);
+    const hit = aimRaycaster.ray.intersectPlane(groundPlane, aimPoint);
+    if (hit) {
+      aimPoint.x = clamp(aimPoint.x, -9.5, 9.5);
+      aimPoint.z = clamp(aimPoint.z, -9.5, 9.5);
+    }
   }
   reticleGroup.position.set(aimPoint.x, 0.06, aimPoint.z);
   reticlePulse = Math.max(0, reticlePulse - 0.06);
@@ -1154,6 +1170,8 @@ let dashDir = new THREE.Vector3(0, 0, -1);
 let combo = 0;
 let comboAt = -99;
 const comboEl = document.querySelector('#combo');
+const hurtFlash = document.querySelector('#hurt-flash');
+const aimKeys = new Set();
 const dashRing = new THREE.Mesh(
   new THREE.RingGeometry(0.78, 0.86, 36, 1, 0, Math.PI * 2),
   new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.0, depthWrite: false }),
@@ -1255,6 +1273,7 @@ function updateKnockback(e, delta) {
 }
 
 function updateHp() {
+  document.body.classList.toggle('low-hp', playerHp > 0 && playerHp <= 1);
   hpBars.forEach((bar, i) => bar.classList.toggle('empty', i >= playerHp));
   hpValue.textContent = `${playerHp}/${MAX_HP}`;
   hpCard.classList.toggle('critical', playerHp > 0 && playerHp <= 1);
@@ -1278,6 +1297,7 @@ function damagePlayer() {
   startFlash(playerVisual, '#ff0000', DAMAGE_FLASH_SECONDS);
   addShake(0.35, 0.25);
   sfx.hurt();
+  if (hurtFlash) { hurtFlash.classList.remove('on'); void hurtFlash.offsetWidth; hurtFlash.classList.add('on'); }
   burst(player.position, '#ff4455', 12, 4.5, 0.5, 0.7);
   updateHp();
   if (playerHp <= 0) triggerGameOver();
@@ -1555,11 +1575,13 @@ window.addEventListener('keydown', e => {
     return;
   }
   keys.add(k);
+  if ('ijkl'.includes(k) && k.length === 1) aimKeys.add(k);
   if (k === 'q' && !e.repeat) toggleWeaponMode();
   if (e.key === ' ') { e.preventDefault(); firing = true; shoot(); }
 });
 window.addEventListener('keyup', e => {
   keys.delete(e.key.toLowerCase());
+  aimKeys.delete(e.key.toLowerCase());
   if (e.key === ' ') firing = false;
 });
 window.addEventListener('mousemove', e => {
