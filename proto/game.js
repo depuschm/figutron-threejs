@@ -1,4 +1,8 @@
 import * as THREE from 'three';
+import {
+  makeFloorMaterial, makeWallMaterial, mulberry32,
+  createDustMotes, createRoomDecals, createFogLayer,
+} from './environment.mjs';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import {
   PLAYER_BOUNDARY,
@@ -186,11 +190,15 @@ scene.add(overheadFill);
 
 const floor = new THREE.Mesh(
   new THREE.PlaneGeometry(ARENA_SIZE, ARENA_SIZE),
-  new THREE.MeshStandardMaterial({ color: '#0e1416', roughness: 0.9, metalness: 0.1 }),
+  makeFloorMaterial(874),
 );
 floor.rotation.x = -Math.PI / 2;
 floor.receiveShadow = true;
 scene.add(floor);
+const dustMotes = createDustMotes(THREE, { count: 90, bounds: 17, seed: 874 });
+scene.add(dustMotes.points);
+const groundFog = createFogLayer(THREE);
+scene.add(groundFog.mesh);
 
 const player = new THREE.Group();
 player.position.set(0, 0, 0);
@@ -252,6 +260,13 @@ function buildPlayerBot() {
 const playerFallback = buildPlayerBot();
 player.add(playerFallback);
 const playerVisual = { model: playerFallback, flash: null };
+const playerAura = new THREE.Mesh(
+  new THREE.RingGeometry(0.55, 0.7, 36),
+  new THREE.MeshBasicMaterial({ color: '#54dfd1', transparent: true, opacity: 0.35, depthWrite: false }),
+);
+playerAura.rotation.x = -Math.PI / 2;
+playerAura.position.y = 0.04;
+player.add(playerAura);
 
 const loader = new GLTFLoader();
 
@@ -382,7 +397,7 @@ function createEnemy(state, index) {
   return e;
 }
 
-const wallMaterial = new THREE.MeshStandardMaterial({ color: '#3a4c58', emissive: '#0c1a22', roughness: 0.85, metalness: 0.1 });
+const wallMaterial = makeWallMaterial(874);
 const doorMaterial = new THREE.MeshStandardMaterial({ color: '#00ffcc', emissive: '#00ffcc', emissiveIntensity: 1.6 });
 
 function neighborOf(room, side) {
@@ -632,6 +647,7 @@ function loadRoom(roomId, entry = null) {
   sporeShots.length = 0;
   roomEnteredAt = elapsed;
   roomGroup = new THREE.Group();
+  roomGroup.add(createRoomDecals(THREE, mulberry32([...roomId].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261)), 24));
   scene.add(roomGroup);
 
   currentRoomId = roomId;
@@ -954,7 +970,28 @@ const reticle = new THREE.Mesh(
 );
 reticle.rotation.x = -Math.PI / 2;
 reticle.renderOrder = 10;
-scene.add(reticle);
+const reticleGroup = new THREE.Group();
+reticleGroup.add(reticle);
+[0, 1, 2, 3].forEach(i => {
+  const tick = new THREE.Mesh(new THREE.PlaneGeometry(0.07, 0.2), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.9, depthTest: false }));
+  tick.rotation.x = -Math.PI / 2;
+  tick.rotation.z = (i * Math.PI) / 2;
+  tick.position.set(Math.sin((i * Math.PI) / 2) * 0.5, 0, -Math.cos((i * Math.PI) / 2) * 0.5);
+  tick.renderOrder = 11;
+  reticleGroup.add(tick);
+});
+const reticleDot = new THREE.Mesh(new THREE.CircleGeometry(0.05, 10), new THREE.MeshBasicMaterial({ color: '#ffffff', depthTest: false }));
+reticleDot.rotation.x = -Math.PI / 2;
+reticleDot.renderOrder = 11;
+reticleGroup.add(reticleDot);
+scene.add(reticleGroup);
+
+// aim line from the player to the reticle (faint guide)
+const aimLineGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -1)]);
+const aimLine = new THREE.Line(aimLineGeo, new THREE.LineBasicMaterial({ color: '#54dfd1', transparent: true, opacity: 0.18, depthTest: false }));
+aimLine.renderOrder = 9;
+scene.add(aimLine);
+let reticlePulse = 0;
 
 function animatePlayerBot() {
   const bot = playerVisual.model;
@@ -975,8 +1012,18 @@ function updateAim() {
     aimPoint.x = clamp(aimPoint.x, -9.5, 9.5);
     aimPoint.z = clamp(aimPoint.z, -9.5, 9.5);
   }
-  reticle.position.set(aimPoint.x, 0.05, aimPoint.z);
-  reticle.material.color.set(weaponMode === 'lethal' ? '#ff6578' : '#54dfd1');
+  reticleGroup.position.set(aimPoint.x, 0.06, aimPoint.z);
+  reticlePulse = Math.max(0, reticlePulse - 0.06);
+  reticleGroup.scale.setScalar(1 + reticlePulse * 0.5);
+  reticleGroup.rotation.y += 0.01;
+  const modeColor = weaponMode === 'lethal' ? '#ff6578' : '#54dfd1';
+  reticle.material.color.set(modeColor);
+  aimLine.material.color.set(modeColor);
+  const pos = aimLine.geometry.attributes.position;
+  pos.setXYZ(0, player.position.x, 0.12, player.position.z);
+  pos.setXYZ(1, aimPoint.x, 0.12, aimPoint.z);
+  pos.needsUpdate = true;
+  aimLine.geometry.computeBoundingSphere();
 }
 
 function addShake(mag, seconds) {
@@ -1116,6 +1163,7 @@ function shoot() {
     projectiles.push({ mesh: proj, dir: targetDir, age: 0, damage: playerStats.damage });
   });
   sfx.shoot(weaponMode === 'lethal');
+  reticlePulse = 1;
   burst({ x: player.position.x + aim.x * 0.6, z: player.position.z + aim.z * 0.6 }, weaponMode === 'lethal' ? '#ff8866' : '#8ff5ea', 3, 2.2, 0.18, 0.5);
 }
 
@@ -1276,6 +1324,8 @@ function animate() {
   frameId = requestAnimationFrame(animate);
   const delta = Math.min(clock.getDelta(), 0.1);
   elapsed += delta;
+  dustMotes.update(elapsed);
+  groundFog.update(elapsed);
   update(delta);
   renderer.render(scene, camera);
 }

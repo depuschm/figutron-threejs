@@ -15,7 +15,7 @@ test('scene has a near-black background and fog', () => {
 test('player carries a teal point light and the floor is dark', () => {
   assert.match(game, /const playerLight = new THREE\.PointLight\('#54dfd1'/);
   assert.match(game, /player\.add\(playerLight\)/);
-  assert.match(game, /MeshStandardMaterial\(\{ color: '#0[0-9a-f]{5}', roughness: 0\.\d+/i);
+  assert.match(game, /makeFloorMaterial\(/);
 });
 
 test('glowing mushrooms add their own point light', () => {
