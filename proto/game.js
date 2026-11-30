@@ -29,6 +29,8 @@ import {
 import { generateMap } from './map-gen.mjs';
 import { sfx, unlockAudio, toggleMute, isMuted as audioIsMuted } from './audio.mjs';
 import { initMenu } from './menu.mjs';
+import { buildRoomShell } from './assets/cave_shell/shell.mjs';
+import { biomeForRoom, applyBiome, lerpBiome } from './biomes.mjs';
 import { ENEMY_DEFS, pickEnemyKinds, updateGlowbat, updateBrute, applyBruteDamage, disposeEnemyEffects } from './enemies.mjs';
 
 const ARENA_SIZE = 20;
@@ -183,7 +185,8 @@ window.addEventListener('resize', () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
-scene.add(new THREE.AmbientLight('#1a2a3a', 0.55));
+const ambientLight = new THREE.AmbientLight('#1a2a3a', 0.55);
+scene.add(ambientLight);
 
 const overheadFill = new THREE.DirectionalLight('#2a3850', 0.4);
 overheadFill.position.set(0, 20, 0);
@@ -271,6 +274,7 @@ playerAura.position.y = 0.04;
 player.add(playerAura);
 
 const loader = new GLTFLoader();
+const shellLoader = new GLTFLoader();
 
 function onAssetError(path) {
   return (error) => {
@@ -423,6 +427,10 @@ function createEnemy(state, index) {
 
 const wallMaterial = makeWallMaterial(874);
 const doorMaterial = new THREE.MeshStandardMaterial({ color: '#00ffcc', emissive: '#00ffcc', emissiveIntensity: 1.6 });
+const biomeScene = { ambientLight, overheadFill, playerLight, floorMaterial: floor.material, wallMaterial, doorMaterial };
+let currentBiome = null;
+let biomeFade = null;
+let activeBiome = null;
 
 function neighborOf(room, side) {
   const { dx, dy } = SIDES[side];
@@ -441,18 +449,6 @@ function buildSide(side, open) {
   const angle = { north: 0, east: -Math.PI / 2, south: Math.PI, west: Math.PI / 2 }[side];
   const pivot = new THREE.Group();
   pivot.rotation.y = angle;
-  const edge = -(ARENA_SIZE / 2 + WALL_THICKNESS / 2);
-  const fullLength = ARENA_SIZE + WALL_THICKNESS * 2;
-  const segments = open
-    ? [-1, 1].map(sign => ({ length: (fullLength - DOOR_WIDTH) / 2, x: sign * (DOOR_WIDTH + (fullLength - DOOR_WIDTH) / 2) / 2 }))
-    : [{ length: fullLength, x: 0 }];
-  for (const { length, x } of segments) {
-    const wall = new THREE.Mesh(new THREE.BoxGeometry(length, WALL_HEIGHT, WALL_THICKNESS), wallMaterial);
-    wall.position.set(x, WALL_HEIGHT / 2, edge);
-    wall.castShadow = true;
-    wall.receiveShadow = true;
-    pivot.add(wall);
-  }
   roomGroup.add(pivot);
   if (!open) return null;
   const strip = new THREE.Mesh(new THREE.BoxGeometry(DOOR_WIDTH, 0.04, 0.5), doorMaterial);
@@ -491,12 +487,13 @@ function createRoomEnemyStates(room, entry) {
   });
 }
 
-function getRoomDecor(roomId) {
+function getRoomDecor(roomId, biome) {
   if (!roomDecor.has(roomId)) {
+    const palette = biome ? biome.mushroomColors : MUSHROOM_COLORS;
     roomDecor.set(roomId, [0, 1, 2, 3].map(i => {
       const angle = (i + 0.2 + Math.random() * 0.6) * (Math.PI / 2);
       const radius = 5 + Math.random() * 2.5;
-      return { x: Math.cos(angle) * radius, z: Math.sin(angle) * radius, color: MUSHROOM_COLORS[Math.floor(Math.random() * MUSHROOM_COLORS.length)] };
+      return { x: Math.cos(angle) * radius, z: Math.sin(angle) * radius, color: palette[Math.floor(Math.random() * palette.length)] };
     }));
   }
   return roomDecor.get(roomId);
@@ -598,11 +595,18 @@ function seededRng(seed) {
 
 function roomSeed(room) { return (room.id.length * 9301 + room.depth * 49297 + Math.floor(room.x * 233 + room.y * 977)) >>> 0; }
 
-const DECOR_PROPS = ['stalagmite', 'crystal-cluster', 'bone-pile', 'pillar-ruin', 'brazier', 'stalagmite', 'crystal-cluster'];
+function weightedPick(weights, rnd) {
+  const entries = Object.entries(weights).filter(([k, w]) => w > 0 && k !== 'mushroom');
+  if (!entries.length) return 'stalagmite';
+  const total = entries.reduce((a, [, w]) => a + w, 0);
+  let roll = rnd() * total;
+  for (const [k, w] of entries) { roll -= w; if (roll < 0) return k; }
+  return entries[entries.length - 1][0];
+}
 
-function buildDecorProps(room) {
+function buildDecorProps(room, biome) {
   const rnd = seededRng(roomSeed(room) + 77);
-  const n = room.type === 'Boss' ? 6 : 3 + Math.floor(rnd() * 3);
+  const n = room.type === 'Boss' ? 6 : biome.decorCount[0] - 1 + Math.floor(rnd() * (biome.decorCount[1] - biome.decorCount[0] + 2));
   for (let i = 0; i < n; i++) {
     const a = rnd() * Math.PI * 2;
     const r = 7.2 + rnd() * 1.5;
@@ -610,7 +614,7 @@ function buildDecorProps(room) {
     const z = clamp(Math.sin(a) * r, -8.8, 8.8);
     if (Math.hypot(x, z) < 6) continue;
     if (Math.abs(x) < 2.2 || Math.abs(z) < 2.2) continue; // keep door lanes clear
-    const name = room.type === 'Boss' && i < 4 ? (i % 2 ? 'pillar-ruin' : 'brazier') : DECOR_PROPS[Math.floor(rnd() * DECOR_PROPS.length)];
+    const name = room.type === 'Boss' && i < 4 ? (i % 2 ? 'pillar-ruin' : 'brazier') : weightedPick(biome.propWeights, rnd);
     const yaw = rnd() * Math.PI * 2;
     const scale = 0.9 + rnd() * 0.35;
     const group = roomGroup;
@@ -681,19 +685,35 @@ function loadRoom(roomId, entry = null) {
   currentRoomId = roomId;
   visitedRooms.add(roomId);
   const room = roomsById.get(roomId);
+  const biome = biomeForRoom(room, map.seed);
+  activeBiome = biome;
+  const fromBiome = currentBiome;
+  currentBiome = biome;
+  if (!fromBiome) applyBiome(THREE, scene, biomeScene, biome);
+  else if (fromBiome !== biome) {
+    biomeFade = { from: fromBiome, to: biome, start: performance.now() };
+    applyBiome(THREE, scene, biomeScene, fromBiome);
+    if (fromBiome.id !== biome.id) setTimeout(() => showToast(biome.toastName), 450);
+  }
   const spawn = entryPosition(entry);
   player.position.set(spawn.x, 0, spawn.z);
   buildObstacles(room);
-  buildDecorProps(room);
+  buildDecorProps(room, biome);
 
   doors = [];
+  const shellDoors = {};
   for (const side of Object.keys(SIDES)) {
     const target = neighborOf(room, side);
+    shellDoors[side] = Boolean(target);
     const door = buildSide(side, Boolean(target));
     if (door) doors.push({ ...door, side, target });
   }
+  const shellOwner = roomGroup;
+  buildRoomShell({ THREE, loader: shellLoader, roomSeed: roomId, doors: shellDoors, size: ARENA_SIZE })
+    .then(shell => { if (roomGroup === shellOwner) shellOwner.add(shell); })
+    .catch(error => console.error('Cave shell load failed:', error));
 
-  getRoomDecor(roomId).forEach(({ x, z, color }) => spawnMushroom(roomGroup, x, z, color, 5, 7));
+  getRoomDecor(roomId, biome).forEach(({ x, z, color }) => spawnMushroom(roomGroup, x, z, color, 5, 7));
 
   if (!roomEnemyStates.has(roomId)) roomEnemyStates.set(roomId, createRoomEnemyStates(room, spawn));
   enemies = roomEnemyStates.get(roomId)
@@ -1372,6 +1392,11 @@ function animate() {
   const delta = Math.min(clock.getDelta(), 0.1);
   if (menu.isOpen()) { renderer.render(scene, camera); return; }
   elapsed += delta;
+  if (biomeFade) {
+    const t = Math.min(1, (performance.now() - biomeFade.start) / 700);
+    applyBiome(THREE, scene, biomeScene, lerpBiome(biomeFade.from, biomeFade.to, t));
+    if (t === 1) biomeFade = null;
+  }
   dustMotes.update(elapsed);
   groundFog.update(elapsed);
   update(delta);
@@ -1425,6 +1450,7 @@ window.__figutronDebug = {
   get obstacles() { return obstacles; },
   get aimPoint() { return aimPoint; },
   get stats() { return playerStats; },
+  get biome() { return activeBiome; },
   get pedestals() { return pedestals; },
   get ownedItems() { return ownedItems; },
   setAim: (x, z) => { aimPoint.set(x, 0, z); },
