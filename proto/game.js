@@ -17,7 +17,17 @@ import { generateMap } from './map-gen.mjs';
 
 const ARENA_SIZE = 20;
 const PLAYER_SPEED = 5.2;
-const ENEMY_SPEED = 0.68;
+const ENEMY_SPEED = 0.6;
+const ENEMY_SCALING_PER_DEPTH = 0.08;
+const ROOM_ENTRY_GRACE = 1.0;
+const SPORE_FIRE_INTERVAL = 3.2;
+const SPORE_COUNT_IN_RING = 8;
+const SPORE_SPEED = 3.2;
+const SPORE_LIFETIME = 4;
+const SPORE_HIT_RANGE = 0.5;
+const SPORE_KEEP_MIN = 4.5;
+const SPORE_KEEP_MAX = 7;
+const SPORE_MOVE_SPEED = 0.7;
 const PROJECTILE_SPEED = 15;
 const MAX_HP = 5;
 const CONTACT_RANGE = 0.8;
@@ -73,6 +83,8 @@ const DROP_KINDS = {
   overdrive: { color: '#ff6578', toast: 'OVERDRIVE · SPEED BOOST' },
 };
 const drops = [];
+const sporeShots = [];
+let roomEnteredAt = 0;
 let overdriveUntil = 0;
 let won = false;
 
@@ -218,7 +230,7 @@ function loadAssets() {
 
   loader.load('./assets/cave-mite.glb', (gltf) => {
     enemyTemplate = gltf.scene;
-    enemies.forEach(e => applyEnemyModel(e, prepareModel(enemyTemplate.clone())));
+    enemies.forEach(e => { if (e.kind !== 'spore') applyEnemyModel(e, prepareModel(enemyTemplate.clone())); });
   }, undefined, onAssetError('./assets/cave-mite.glb'));
 }
 
@@ -240,14 +252,16 @@ function createEnemy(state, index) {
   root.scale.setScalar(state.scale);
   const fallbackMesh = new THREE.Mesh(
     new THREE.IcosahedronGeometry(0.5, 1),
-    new THREE.MeshStandardMaterial({ color: '#ff5544', emissive: '#330a0a' }),
+    new THREE.MeshStandardMaterial(state.kind === 'spore' ? { color: '#44ffcc', emissive: '#0a3a30' } : { color: '#ff5544', emissive: '#330a0a' }),
   );
   fallbackMesh.position.y = 0.5;
   fallbackMesh.castShadow = true;
   root.add(fallbackMesh);
   roomGroup.add(root);
-  const e = { root, model: fallbackMesh, baseY: fallbackMesh.position.y, status: state.status, speed: state.speed, bobPhase: index * 2.1, flash: null, knockback: null, removeAt: null, state };
-  if (enemyTemplate) applyEnemyModel(e, prepareModel(enemyTemplate.clone()));
+  const e = { root, model: fallbackMesh, baseY: fallbackMesh.position.y, status: state.status, speed: state.speed, bobPhase: index * 2.1, flash: null, knockback: null, removeAt: null, kind: state.kind || 'mite', nextShotAt: elapsed + 1.5 + index * 0.7, state };
+  if (e.kind === 'spore') {
+    loadMushroomAsset().then(t => { if (t && e.root.parent) applyEnemyModel(e, prepareModel(t.clone())); });
+  } else if (enemyTemplate) applyEnemyModel(e, prepareModel(enemyTemplate.clone()));
   else if (e.status === 'spared') tintModel(fallbackMesh, SPARE_COLOR);
   return e;
 }
@@ -304,7 +318,7 @@ function randomSpawnPoint(avoid, minDistance) {
 }
 
 function createRoomEnemyStates(room, entry) {
-  const speed = ENEMY_SPEED * (1 + Math.min(room.depth, 5) * 0.12);
+  const speed = ENEMY_SPEED * (1 + Math.min(room.depth, 5) * ENEMY_SCALING_PER_DEPTH);
   if (room.type === 'Boss') {
     return Array.from({ length: BOSS_ENEMY_COUNT }, (_, i) => {
       const angle = (i / BOSS_ENEMY_COUNT) * Math.PI * 2;
@@ -313,7 +327,11 @@ function createRoomEnemyStates(room, entry) {
   }
   if (room.type !== 'Normal') return [];
   const count = Math.min(MAX_ROOM_ENEMIES, 2 + room.depth);
-  return Array.from({ length: count }, () => ({ ...randomSpawnPoint(entry, 6), status: 'active', speed, scale: 1 }));
+  const spores = room.depth >= 1 ? Math.min(2, Math.floor(count / 3) + (Math.random() < 0.4 ? 1 : 0)) : 0;
+  return Array.from({ length: count }, (_, i) => {
+    const spore = i < spores;
+    return { ...randomSpawnPoint(entry, 7), status: 'active', kind: spore ? 'spore' : 'mite', speed: spore ? SPORE_MOVE_SPEED : speed, scale: spore ? 1.7 : 1 };
+  });
 }
 
 function getRoomDecor(roomId) {
@@ -350,6 +368,9 @@ function loadRoom(roomId, entry = null) {
   projectiles.forEach(p => scene.remove(p.mesh));
   projectiles.length = 0;
   drops.length = 0;
+  sporeShots.forEach(sh => scene.remove(sh.mesh));
+  sporeShots.length = 0;
+  roomEnteredAt = elapsed;
   roomGroup = new THREE.Group();
   scene.add(roomGroup);
 
@@ -419,6 +440,35 @@ function checkPickup() {
   playerHp = Math.min(MAX_HP, playerHp + PICKUP_HEAL);
   updateHp();
   showToast(`REPAIR ORB · +${PICKUP_HEAL} INTEGRITY`);
+}
+
+const sporeGeo = new THREE.SphereGeometry(0.16, 10, 8);
+const sporeMat = new THREE.MeshStandardMaterial({ color: '#b8ff66', emissive: '#7acc22', emissiveIntensity: 2.2 });
+
+function fireSporeRing(e) {
+  const offset = Math.random() * Math.PI;
+  for (let i = 0; i < SPORE_COUNT_IN_RING; i++) {
+    const a = offset + (i / SPORE_COUNT_IN_RING) * Math.PI * 2;
+    const mesh = new THREE.Mesh(sporeGeo, sporeMat);
+    mesh.position.set(e.root.position.x, 0.6, e.root.position.z);
+    scene.add(mesh);
+    sporeShots.push({ mesh, dir: new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), age: 0 });
+  }
+}
+
+function updateSporeShots(delta) {
+  for (let i = sporeShots.length - 1; i >= 0; i--) {
+    const sh = sporeShots[i];
+    sh.age += delta;
+    sh.mesh.position.addScaledVector(sh.dir, SPORE_SPEED * delta);
+    const hit = planarDistance(sh.mesh.position, player.position) < SPORE_HIT_RANGE;
+    if (hit) damagePlayer();
+    const out = Math.abs(sh.mesh.position.x) > 10 || Math.abs(sh.mesh.position.z) > 10;
+    if (hit || out || sh.age > SPORE_LIFETIME) {
+      scene.remove(sh.mesh);
+      sporeShots.splice(i, 1);
+    }
+  }
 }
 
 function spawnDrop(kind, position) {
@@ -621,9 +671,14 @@ function updateHp() {
 }
 
 function checkContactDamage() {
+  if (elapsed - roomEnteredAt < ROOM_ENTRY_GRACE) return;
   const touching = enemies.some(e =>
-    e.status === 'active' && planarDistance(player.position, e.root.position) < CONTACT_RANGE);
+    e.status === 'active' && e.kind !== 'spore' && planarDistance(player.position, e.root.position) < CONTACT_RANGE);
   if (!touching) return;
+  damagePlayer();
+}
+
+function damagePlayer() {
   const result = applyContactDamage({ hp: playerHp, invulnerableUntil }, elapsed, INVINCIBILITY_SECONDS);
   if (!result.hit) return;
   playerHp = result.hp;
@@ -701,7 +756,19 @@ function update(delta) {
     }
     if (e.status !== 'active') return;
     const d = player.position.distanceTo(e.root.position);
-    if (d > ENEMY_STOP_DISTANCE && !e.knockback) {
+    if (e.kind === 'spore') {
+      if (!e.knockback) {
+        const toPlayer = new THREE.Vector3().subVectors(player.position, e.root.position).setY(0).normalize();
+        if (d < SPORE_KEEP_MIN) e.root.position.addScaledVector(toPlayer, -e.speed * delta);
+        else if (d > SPORE_KEEP_MAX) e.root.position.addScaledVector(toPlayer, e.speed * delta);
+        e.root.position.x = clamp(e.root.position.x, -8.5, 8.5);
+        e.root.position.z = clamp(e.root.position.z, -8.5, 8.5);
+      }
+      if (elapsed >= e.nextShotAt && elapsed - roomEnteredAt > ROOM_ENTRY_GRACE) {
+        fireSporeRing(e);
+        e.nextShotAt = elapsed + SPORE_FIRE_INTERVAL;
+      }
+    } else if (d > ENEMY_STOP_DISTANCE && !e.knockback) {
       const dir = new THREE.Vector3().subVectors(player.position, e.root.position).normalize();
       e.root.position.addScaledVector(dir, e.speed * delta);
     }
@@ -743,6 +810,7 @@ function update(delta) {
     }
   }
 
+  updateSporeShots(delta);
   checkDoors();
 }
 
@@ -807,6 +875,7 @@ window.__figutronDebug = {
   get gameOver() { return gameOver; },
   get won() { return won; },
   get drops() { return drops; },
+  get sporeShots() { return sporeShots; },
   showVictory,
   stats: () => ({ kills, spares }),
   loadRoom,
