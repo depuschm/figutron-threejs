@@ -22,3 +22,10 @@ Inspired by *Undertale*, every encounter offers a choice:
 - **The Aliens:** Native inhabitants defending their home.
 - **The Robots:** Your former "Brothers" sent to colonize. They view you as a defective unit to be recycled.
 - **Aggression System:** Killing one faction makes them more aggressive in later rooms, while sparing them might unlock unique items or routes.
+
+## Fun pass v1 (2026-11-30)
+- **Spare vs. kill matters.** Spared enemies can drop a green *Mercy* orb (+1 integrity). Killed enemies can drop a red *Overdrive* orb (5s speed boost). 50% drop chance, orbs expire after 9s.
+- **Endings.** Clearing the boss room shows an end screen. Ending depends on the ratio: Ghost (no fights), Pacifist (0 kills), Warden (more spares), Hunter (more kills), Executioner (0 spares).
+- **Enemy variety.** *Cave-mite* chases. *Spore* (mushroom) keeps 4.5-7 units away, pulses, and fires an 8-shot spore ring every ~3.2s.
+- **Rooms.** Rock obstacles block the player, enemies and spore shots. Positions are seeded per room so they stay stable on re-entry.
+- **Balance.** 1s grace on room entry, softer enemy speed scaling per depth.

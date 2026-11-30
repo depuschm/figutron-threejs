@@ -84,6 +84,10 @@ const DROP_KINDS = {
 };
 const drops = [];
 const sporeShots = [];
+const obstacles = [];
+const OBSTACLE_RADIUS = 0.9;
+const SPORE_TINT = '#c8ff4a';
+const SPORE_CHARGE_TIME = 0.7;
 let roomEnteredAt = 0;
 let overdriveUntil = 0;
 let won = false;
@@ -244,6 +248,7 @@ function applyEnemyModel(e, model) {
   e.model = model;
   e.baseY = model.position.y + 0.1;
   if (e.status === 'spared') tintModel(model, SPARE_COLOR);
+  else if (e.kind === 'spore') tintModel(model, SPORE_TINT);
 }
 
 function createEnemy(state, index) {
@@ -308,10 +313,12 @@ function buildSide(side, open) {
   return { strip, center };
 }
 
-function randomSpawnPoint(avoid, minDistance) {
+function randomSpawnPoint(avoid, minDistance, room = null) {
+  const blocked = room ? obstaclePositionsFor(room) : [];
   for (let attempt = 0; attempt < 40; attempt++) {
     const x = (Math.random() * 2 - 1) * 7.5;
     const z = (Math.random() * 2 - 1) * 7.5;
+    if (blocked.some(o => Math.hypot(x - o.x, z - o.z) < OBSTACLE_RADIUS + 0.8)) continue;
     if (!avoid || Math.hypot(x - avoid.x, z - avoid.z) >= minDistance) return { x, z };
   }
   return { x: -avoid.x * 0.6, z: -avoid.z * 0.6 };
@@ -330,7 +337,7 @@ function createRoomEnemyStates(room, entry) {
   const spores = room.depth >= 1 ? Math.min(2, Math.floor(count / 3) + (Math.random() < 0.4 ? 1 : 0)) : 0;
   return Array.from({ length: count }, (_, i) => {
     const spore = i < spores;
-    return { ...randomSpawnPoint(entry, 7), status: 'active', kind: spore ? 'spore' : 'mite', speed: spore ? SPORE_MOVE_SPEED : speed, scale: spore ? 1.7 : 1 };
+    return { ...randomSpawnPoint(entry, 7, room), status: 'active', kind: spore ? 'spore' : 'mite', speed: spore ? SPORE_MOVE_SPEED : speed, scale: spore ? 1.7 : 1 };
   });
 }
 
@@ -363,6 +370,32 @@ function entryPosition(entry) {
   return { x: dx * DOOR_ENTRY_INSET, z: dy * DOOR_ENTRY_INSET };
 }
 
+function obstaclePositionsFor(room) {
+  if (room.type !== 'Normal' || room.depth < 1) return [];
+  const rnd = (() => { let t = (room.id.length * 9301 + room.depth * 49297 + Math.floor(room.x * 233 + room.y * 977)) >>> 0; return () => { t = (t * 1664525 + 1013904223) >>> 0; return t / 4294967296; }; })();
+  const n = 2 + Math.floor(rnd() * 3);
+  return Array.from({ length: n }, () => {
+    const a = rnd() * Math.PI * 2, r = 2.5 + rnd() * 4.5;
+    return { x: Math.cos(a) * r, z: Math.sin(a) * r };
+  });
+}
+
+function buildObstacles(room) {
+  obstacles.length = 0;
+  obstaclePositionsFor(room).forEach(p => {
+    const mesh = new THREE.Mesh(
+      new THREE.DodecahedronGeometry(OBSTACLE_RADIUS * 0.85, 0),
+      new THREE.MeshStandardMaterial({ color: '#2a3238', roughness: 0.95, flatShading: true }),
+    );
+    mesh.position.set(p.x, 0.55, p.z);
+    mesh.rotation.set(Math.random(), Math.random() * 6, Math.random());
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    roomGroup.add(mesh);
+    obstacles.push({ x: p.x, z: p.z });
+  });
+}
+
 function loadRoom(roomId, entry = null) {
   if (roomGroup) scene.remove(roomGroup);
   projectiles.forEach(p => scene.remove(p.mesh));
@@ -379,6 +412,7 @@ function loadRoom(roomId, entry = null) {
   const room = roomsById.get(roomId);
   const spawn = entryPosition(entry);
   player.position.set(spawn.x, 0, spawn.z);
+  buildObstacles(room);
 
   doors = [];
   for (const side of Object.keys(SIDES)) {
@@ -456,6 +490,21 @@ function fireSporeRing(e) {
   }
 }
 
+function state0(e) { return e.state.scale || 1; }
+
+function pushOutOfObstacles(pos, radius) {
+  for (const o of obstacles) {
+    const dx = pos.x - o.x, dz = pos.z - o.z;
+    const dist = Math.hypot(dx, dz);
+    const min = OBSTACLE_RADIUS + radius;
+    if (dist < min) {
+      const k = dist === 0 ? 1 : min / dist;
+      pos.x = o.x + (dx || 1) * k;
+      pos.z = o.z + dz * k;
+    }
+  }
+}
+
 function updateSporeShots(delta) {
   for (let i = sporeShots.length - 1; i >= 0; i--) {
     const sh = sporeShots[i];
@@ -463,7 +512,8 @@ function updateSporeShots(delta) {
     sh.mesh.position.addScaledVector(sh.dir, SPORE_SPEED * delta);
     const hit = planarDistance(sh.mesh.position, player.position) < SPORE_HIT_RANGE;
     if (hit) damagePlayer();
-    const out = Math.abs(sh.mesh.position.x) > 10 || Math.abs(sh.mesh.position.z) > 10;
+    const blocked = obstacles.some(o => planarDistance(sh.mesh.position, o) < OBSTACLE_RADIUS * 0.8);
+    const out = blocked || Math.abs(sh.mesh.position.x) > 10 || Math.abs(sh.mesh.position.z) > 10;
     if (hit || out || sh.age > SPORE_LIFETIME) {
       scene.remove(sh.mesh);
       sporeShots.splice(i, 1);
@@ -738,7 +788,9 @@ function update(delta) {
   if (keys.has('d') || keys.has('arrowright')) moveDir.x += 1;
   if (moveDir.x !== 0 || moveDir.z !== 0) {
     const moved = movePlayer(player.position, moveDir, delta, elapsed < overdriveUntil ? PLAYER_SPEED * OVERDRIVE_SPEED_MULT : PLAYER_SPEED);
-    player.position.set(moved.x, 0, moved.z);
+    const resolved = { x: moved.x, z: moved.z };
+    pushOutOfObstacles(resolved, 0.35);
+    player.position.set(resolved.x, 0, resolved.z);
     player.rotation.y = Math.atan2(moveDir.x, moveDir.z);
   }
   const camTarget = new THREE.Vector3(player.position.x, 12, player.position.z + 8);
@@ -772,7 +824,12 @@ function update(delta) {
       const dir = new THREE.Vector3().subVectors(player.position, e.root.position).normalize();
       e.root.position.addScaledVector(dir, e.speed * delta);
     }
+    pushOutOfObstacles(e.root.position, 0.3);
     e.model.position.y = e.baseY + Math.sin(Date.now() * 0.005 + e.bobPhase) * 0.1;
+    if (e.kind === 'spore') {
+      const charge = clamp(1 - (e.nextShotAt - elapsed) / SPORE_CHARGE_TIME, 0, 1);
+      e.root.scale.setScalar(state0(e) * (1 + charge * 0.22));
+    }
   });
 
   updateFlash(playerVisual);
@@ -876,6 +933,7 @@ window.__figutronDebug = {
   get won() { return won; },
   get drops() { return drops; },
   get sporeShots() { return sporeShots; },
+  get obstacles() { return obstacles; },
   showVictory,
   stats: () => ({ kills, spares }),
   loadRoom,
