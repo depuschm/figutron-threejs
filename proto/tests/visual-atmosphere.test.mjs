@@ -24,7 +24,8 @@ test('glowing mushrooms add their own point light', () => {
 });
 
 test('creature models are loaded with fallbacks', () => {
-  assert.match(game, /\.\/assets\/cave-mite\.glb/);
+  assert.match(game, /\.\/assets\/cave-mite(-v\d+)?\.glb/);
+  assert.match(game, /\.\/assets\/hollow-queen\.glb/);
   assert.match(game, /\.\/assets\/mushroom\.glb/);
 });
 
