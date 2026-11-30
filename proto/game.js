@@ -23,6 +23,7 @@ import {
   OVERDRIVE_SPEED_MULT,
 } from './game-rules.mjs';
 import { generateMap } from './map-gen.mjs';
+import { sfx, unlockAudio, toggleMute } from './audio.mjs';
 
 const ARENA_SIZE = 20;
 const PLAYER_SPEED = 5.2;
@@ -495,6 +496,7 @@ function checkPedestals() {
   ownedItems.push(taken.id);
   buildLabel.textContent = 'BUILD · ' + ownedItems.map(id => ITEMS[id].name).join(' · ');
   buildLabel.classList.add('visible');
+  sfx.item();
   burst(player.position, TAG_COLORS[item.tag], 20, 5, 0.7, 1);
   addShake(0.15, 0.15);
   showToast(`${item.name} · ${item.desc.toUpperCase()}`);
@@ -599,6 +601,7 @@ function unlockDoors() {
 
 function transitionToRoom(roomId, entry) {
   transitioning = true;
+  sfx.door();
   keys.clear();
   transitionOverlay.classList.add('active');
   setTimeout(() => loadRoom(roomId, entry), FADE_OUT_MS);
@@ -631,6 +634,7 @@ const sporeGeo = new THREE.SphereGeometry(0.16, 10, 8);
 const sporeMat = new THREE.MeshStandardMaterial({ color: '#b8ff66', emissive: '#7acc22', emissiveIntensity: 2.2 });
 
 function fireSporeRing(e, count = SPORE_COUNT_IN_RING, offset = Math.random() * Math.PI) {
+  sfx.spore();
   for (let i = 0; i < count; i++) {
     const a = offset + (i / count) * Math.PI * 2;
     const mesh = new THREE.Mesh(sporeGeo, sporeMat);
@@ -660,6 +664,7 @@ function updateBoss(e, delta, d) {
   if (phase !== e.phase) {
     e.phase = phase;
     bossFill.dataset.phase = String(phase);
+    sfx.boss();
     showToast(phase === 2 ? 'PHASE 2 · THE SWARM WAKES' : 'PHASE 3 · FINAL FURY');
     addShake(0.5, 0.4);
     burst(e.root.position, '#c9a8ff', 24, 6, 0.7, 1.2);
@@ -706,6 +711,7 @@ function updateBoss(e, delta, d) {
   if (phase === 3 && !e.charge && elapsed >= (e.nextChargeAt ?? 0) && d > 3) {
     e.charge = { windupEnd: elapsed + 0.8, end: elapsed + 1.5, dir: toPlayer.clone() };
     e.nextChargeAt = elapsed + 6;
+    sfx.telegraph();
     showToast('INCOMING');
   }
   if (e.charge && elapsed >= e.charge.windupEnd) { /* dash direction fixed at telegraph */ }
@@ -754,6 +760,7 @@ function checkDrops() {
       } else {
         overdriveUntil = elapsed + OVERDRIVE_SECONDS;
       }
+      sfx.pickup();
       showToast(DROP_KINDS[d.kind].toast);
     }
     if (collected || left <= 0) {
@@ -766,6 +773,7 @@ function checkDrops() {
 function showVictory() {
   if (won) return;
   won = true;
+  sfx.win();
   keys.clear();
   const ending = endingFor(kills, spares);
   victoryOverlay.querySelector('#victory-title').textContent = ending.title;
@@ -986,6 +994,7 @@ function damagePlayer() {
   invulnerableUntil = result.invulnerableUntil;
   startFlash(playerVisual, '#ff0000', DAMAGE_FLASH_SECONDS);
   addShake(0.35, 0.25);
+  sfx.hurt();
   burst(player.position, '#ff4455', 12, 4.5, 0.5, 0.7);
   updateHp();
   if (playerHp <= 0) triggerGameOver();
@@ -993,6 +1002,7 @@ function damagePlayer() {
 
 function triggerGameOver() {
   gameOver = true;
+  sfx.lose();
   keys.clear();
   cancelAnimationFrame(frameId);
   failureOverlay.classList.add('visible');
@@ -1029,6 +1039,7 @@ function shoot() {
     scene.add(proj);
     projectiles.push({ mesh: proj, dir: targetDir, age: 0, damage: playerStats.damage });
   });
+  sfx.shoot(weaponMode === 'lethal');
   burst({ x: player.position.x + aim.x * 0.6, z: player.position.z + aim.z * 0.6 }, weaponMode === 'lethal' ? '#ff8866' : '#8ff5ea', 3, 2.2, 0.18, 0.5);
 }
 
@@ -1119,6 +1130,7 @@ function update(delta) {
       if (planarDistance(p.mesh.position, e.root.position) < hitRadius) {
         if (e.kind === 'boss') {
           e.hp -= p.damage || 1;
+          sfx.hit();
           bossFill.style.width = `${Math.max(0, (e.hp / BOSS_MAX_HP) * 100)}%`;
           startFlash(e, '#ffffff', HIT_FLASH_SECONDS);
           burst(p.mesh.position, '#c9a8ff', 5, 3, 0.3, 0.8);
@@ -1135,9 +1147,11 @@ function update(delta) {
           e.removeAt = elapsed + KNOCKBACK_SECONDS;
           kills++;
           addShake(0.22, 0.2);
+          sfx.kill();
         } else {
           tintModel(e.model, SPARE_COLOR);
           spares++;
+          sfx.spare();
         }
         burst(e.root.position, outcome === 'killed' ? '#ff6578' : SPARE_COLOR, outcome === 'killed' ? 16 : 10, outcome === 'killed' ? 5 : 3);
         spawnDrop(rollDrop(outcome), e.root.position);
@@ -1176,6 +1190,7 @@ function updateStats() {
   if (remaining === 0 && !doorsUnlocked) {
     unlockDoors();
     const isBoss = roomsById.get(currentRoomId).type === 'Boss';
+    sfx.clear();
     showToast(isBoss ? 'SECTOR CLEARED · BOSS RESOLVED' : 'ROOM CLEAR · DOORS OPEN');
     if (isBoss) setTimeout(showVictory, 1800);
   }
@@ -1190,7 +1205,9 @@ function animate() {
 }
 
 window.addEventListener('keydown', e => {
+  unlockAudio();
   const k = e.key.toLowerCase();
+  if (k === 'm') { showToast(toggleMute() ? 'SOUND OFF' : 'SOUND ON'); return; }
   if (gameOver || won) {
     if (e.key === ' ') e.preventDefault();
     if (k === 'r') window.location.reload();
@@ -1209,7 +1226,8 @@ window.addEventListener('mousemove', e => {
   mouseNdc.y = -(e.clientY / window.innerHeight) * 2 + 1;
   hasMouseAim = true;
 });
-mount.addEventListener('mousedown', e => { if (e.button === 0) { firing = true; shoot(); } });
+mount.addEventListener('mousedown', e => {
+  unlockAudio(); if (e.button === 0) { firing = true; shoot(); } });
 window.addEventListener('mouseup', e => { if (e.button === 0) firing = false; });
 window.addEventListener('blur', () => { firing = false; });
 modeButton.addEventListener('click', () => {
