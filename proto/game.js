@@ -317,11 +317,24 @@ function spawnMushroom(group, x, z, color = '#44ffcc', intensity = 6, radius = 7
   group.add(glow);
 }
 
+let bossAsset;
+function loadBossAsset() {
+  if (!bossAsset) {
+    bossAsset = new Promise(resolve => {
+      loader.load('./assets/hollow-queen.glb', gltf => resolve(gltf.scene), undefined, (error) => {
+        onAssetError('./assets/hollow-queen.glb')(error);
+        resolve(null);
+      });
+    });
+  }
+  return bossAsset;
+}
+
 function loadAssets() {
-  loader.load('./assets/cave-mite.glb', (gltf) => {
+  loader.load('./assets/cave-mite-v2.glb', (gltf) => {
     enemyTemplate = gltf.scene;
-    enemies.forEach(e => { if (e.kind !== 'spore') applyEnemyModel(e, prepareModel(enemyTemplate.clone())); });
-  }, undefined, onAssetError('./assets/cave-mite.glb'));
+    enemies.forEach(e => { if (e.kind === 'mite') applyEnemyModel(e, prepareModel(enemyTemplate.clone())); });
+  }, undefined, onAssetError('./assets/cave-mite-v2.glb'));
 }
 
 let enemyTemplate = null;
@@ -335,7 +348,7 @@ function applyEnemyModel(e, model) {
   e.baseY = model.position.y + 0.1;
   if (e.status === 'spared') tintModel(model, SPARE_COLOR);
   else if (e.kind === 'spore') tintModel(model, SPORE_TINT);
-  else if (e.kind === 'boss') tintModel(model, '#a070ff');
+  if (e.kind === 'boss') forEachMaterial(model, m => { if (m.emissive && m.emissive.getHex() === 0) { m.emissive.set('#2a1658'); m.emissiveIntensity = 1; } });
 }
 
 function bossIntro(e) {
@@ -358,10 +371,13 @@ function createEnemy(state, index) {
   root.add(fallbackMesh);
   roomGroup.add(root);
   const e = { root, model: fallbackMesh, baseY: fallbackMesh.position.y, status: state.status, speed: state.speed, bobPhase: index * 2.1, flash: null, knockback: null, removeAt: null, kind: state.kind || 'mite', nextShotAt: elapsed + 1.5 + index * 0.7, hp: state.hp ?? 1, phase: 1, nextSummonAt: elapsed + 6, charge: null, state };
-  if (e.kind === 'boss') bossIntro(e);
+  if (e.kind === 'boss') {
+    bossIntro(e);
+    loadBossAsset().then(t => { if (t && e.root.parent) applyEnemyModel(e, prepareModel(t.clone())); });
+  }
   if (e.kind === 'spore') {
     loadMushroomAsset().then(t => { if (t && e.root.parent) applyEnemyModel(e, prepareModel(t.clone())); });
-  } else if (enemyTemplate) applyEnemyModel(e, prepareModel(enemyTemplate.clone()));
+  } else if (e.kind === 'mite' && enemyTemplate) applyEnemyModel(e, prepareModel(enemyTemplate.clone()));
   else if (e.status === 'spared') tintModel(fallbackMesh, SPARE_COLOR);
   return e;
 }
@@ -520,6 +536,54 @@ function entryPosition(entry) {
   return { x: dx * DOOR_ENTRY_INSET, z: dy * DOOR_ENTRY_INSET };
 }
 
+const propCache = new Map();
+function loadProp(name) {
+  if (!propCache.has(name)) {
+    propCache.set(name, new Promise(resolve => {
+      loader.load(`./assets/${name}.glb`, gltf => resolve(gltf.scene), undefined, (error) => {
+        onAssetError(`./assets/${name}.glb`)(error);
+        resolve(null);
+      });
+    }));
+  }
+  return propCache.get(name);
+}
+
+function seededRng(seed) {
+  let t = seed >>> 0;
+  return () => { t = (t + 0x6D2B79F5) >>> 0; let r = Math.imul(t ^ (t >>> 15), 1 | t); r ^= r + Math.imul(r ^ (r >>> 7), 61 | r); return ((r ^ (r >>> 14)) >>> 0) / 4294967296; };
+}
+
+function roomSeed(room) { return (room.id.length * 9301 + room.depth * 49297 + Math.floor(room.x * 233 + room.y * 977)) >>> 0; }
+
+const DECOR_PROPS = ['stalagmite', 'crystal-cluster', 'bone-pile', 'pillar-ruin', 'brazier', 'stalagmite', 'crystal-cluster'];
+
+function buildDecorProps(room) {
+  const rnd = seededRng(roomSeed(room) + 77);
+  const n = room.type === 'Boss' ? 6 : 3 + Math.floor(rnd() * 3);
+  for (let i = 0; i < n; i++) {
+    const a = rnd() * Math.PI * 2;
+    const r = 7.2 + rnd() * 1.5;
+    const x = clamp(Math.cos(a) * r, -8.8, 8.8);
+    const z = clamp(Math.sin(a) * r, -8.8, 8.8);
+    if (Math.hypot(x, z) < 6) continue;
+    if (Math.abs(x) < 2.2 || Math.abs(z) < 2.2) continue; // keep door lanes clear
+    const name = room.type === 'Boss' && i < 4 ? (i % 2 ? 'pillar-ruin' : 'brazier') : DECOR_PROPS[Math.floor(rnd() * DECOR_PROPS.length)];
+    const yaw = rnd() * Math.PI * 2;
+    const scale = 0.9 + rnd() * 0.35;
+    const group = roomGroup;
+    loadProp(name).then(t => {
+      if (!t || group !== roomGroup) return;
+      const m = prepareModel(t.clone());
+      m.position.set(x, 0, z);
+      m.rotation.y = yaw;
+      m.scale.setScalar(scale);
+      m.traverse(c => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } });
+      group.add(m);
+    });
+  }
+}
+
 function obstaclePositionsFor(room) {
   if (room.type !== 'Normal' || room.depth < 1) return [];
   const rnd = (() => { let t = (room.id.length * 9301 + room.depth * 49297 + Math.floor(room.x * 233 + room.y * 977)) >>> 0; return () => { t = (t * 1664525 + 1013904223) >>> 0; return t / 4294967296; }; })();
@@ -533,15 +597,26 @@ function obstaclePositionsFor(room) {
 function buildObstacles(room) {
   obstacles.length = 0;
   obstaclePositionsFor(room).forEach(p => {
-    const mesh = new THREE.Mesh(
+    const holder = new THREE.Group();
+    holder.position.set(p.x, 0, p.z);
+    holder.rotation.y = Math.random() * Math.PI * 2;
+    const fallback = new THREE.Mesh(
       new THREE.DodecahedronGeometry(OBSTACLE_RADIUS * 0.85, 0),
       new THREE.MeshStandardMaterial({ color: '#2a3238', roughness: 0.95, flatShading: true }),
     );
-    mesh.position.set(p.x, 0.55, p.z);
-    mesh.rotation.set(Math.random(), Math.random() * 6, Math.random());
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    roomGroup.add(mesh);
+    fallback.position.y = 0.55;
+    fallback.castShadow = true;
+    fallback.receiveShadow = true;
+    holder.add(fallback);
+    roomGroup.add(holder);
+    const group = roomGroup;
+    loadProp(['rock-a', 'rock-b', 'rock-c'][Math.floor(Math.random() * 3)]).then(t => {
+      if (!t || group !== roomGroup) return;
+      const m = prepareModel(t.clone());
+      m.traverse(c => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } });
+      holder.remove(fallback);
+      holder.add(m);
+    });
     obstacles.push({ x: p.x, z: p.z });
   });
 }
@@ -565,6 +640,7 @@ function loadRoom(roomId, entry = null) {
   const spawn = entryPosition(entry);
   player.position.set(spawn.x, 0, spawn.z);
   buildObstacles(room);
+  buildDecorProps(room);
 
   doors = [];
   for (const side of Object.keys(SIDES)) {
