@@ -748,7 +748,7 @@ function buildDecorProps(room, biome) {
     loadProp(name).then(t => {
       if (!t || group !== roomGroup) return;
       const m = prepareModel(t.clone());
-      m.position.set(x, -0.01, z);
+      m.position.set(x, 0, z);
       m.rotation.y = yaw;
       m.scale.setScalar(scale);
       m.traverse(c => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } });
