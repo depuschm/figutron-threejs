@@ -208,6 +208,17 @@ scene.add(ambientLight);
 const overheadFill = new THREE.DirectionalLight('#2a3850', 0.4);
 overheadFill.position.set(0, 20, 0);
 overheadFill.castShadow = true;
+// Cover the whole 20x20 room, 2048 map, and bias against shadow acne (the shimmer that crawls while moving).
+overheadFill.shadow.mapSize.set(2048, 2048);
+overheadFill.shadow.camera.left = -13;
+overheadFill.shadow.camera.right = 13;
+overheadFill.shadow.camera.top = 13;
+overheadFill.shadow.camera.bottom = -13;
+overheadFill.shadow.camera.near = 5;
+overheadFill.shadow.camera.far = 40;
+overheadFill.shadow.bias = -0.0004;
+overheadFill.shadow.normalBias = 0.04;
+overheadFill.shadow.radius = 3;
 scene.add(overheadFill);
 
 const floor = new THREE.Mesh(

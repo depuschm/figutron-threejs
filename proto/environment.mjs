@@ -308,7 +308,9 @@ export function createFogLayer(three = THREE) {
     fragmentShader: `uniform sampler2D atlas; uniform float time; varying vec2 vUv;
       void main() {
         vec2 uv = fract(vUv * 1.7 + vec2(time * .009, time * .004));
-        vec4 a = texture2D(atlas, vec2(.25 + uv.x * .25, .5 + uv.y * .25));
+        // keep the lookup 2% inside the atlas cell so wrapped coords never bleed into neighbours (moving seams)
+        vec2 cuv = clamp(uv, .02, .98);
+        vec4 a = texture2D(atlas, vec2(.25 + cuv.x * .25, .5 + cuv.y * .25));
         float edge = smoothstep(0.0, .24, vUv.x) * smoothstep(0.0, .24, vUv.y)
           * smoothstep(0.0, .24, 1.0-vUv.x) * smoothstep(0.0, .24, 1.0-vUv.y);
         gl_FragColor = vec4(.19, .43, .45, a.a * .11 * edge);
