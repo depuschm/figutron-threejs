@@ -39,6 +39,22 @@ def add(scene, mesh, material, name):
     scene.add_geometry(paint(mesh, material), geom_name=name)
 
 
+def drop_floor_caps(mesh, eps=1e-4):
+    """Remove faces lying exactly on y=0 that face UP (flipped bottom caps). They are coplanar with the
+    game floor and z-fight with it. Underside faces (facing down) are also never visible, so drop those too."""
+    v = mesh.vertices
+    keep = []
+    for i, fc in enumerate(mesh.faces):
+        on_floor = np.all(np.abs(v[fc][:, 1]) < eps)
+        if not on_floor:
+            keep.append(i)
+    if len(keep) != len(mesh.faces):
+        mesh = mesh.copy()
+        mesh.update_faces(np.array(keep))
+        mesh.remove_unreferenced_vertices()
+    return mesh
+
+
 def centered_scene(parts):
     scene = trimesh.Scene()
     for i, (mesh, material, name) in enumerate(parts):
@@ -49,6 +65,11 @@ def centered_scene(parts):
                       -(bounds[0, 2] + bounds[1, 2]) / 2])
     for mesh in scene.geometry.values():
         mesh.apply_translation(shift)
+    # Drop flat faces sitting exactly on the floor plane (invisible from above, but they z-fight the floor).
+    for name, mesh in list(scene.geometry.items()):
+        trimmed = drop_floor_caps(mesh)
+        if trimmed is not mesh:
+            scene.geometry[name] = trimmed
     return scene
 
 
