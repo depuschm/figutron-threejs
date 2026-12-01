@@ -198,3 +198,8 @@ body.low-hp .vignette { animation: lowHp 1s ease-in-out infinite; }
 
 .allies { position: absolute; z-index: 3; left: 50%; bottom: 96px; transform: translateX(-50%); color: #8dffb8; font: 9px 'DM Mono', monospace; letter-spacing: .22em; opacity: 0; transition: opacity .4s; text-shadow: 0 0 10px rgba(100, 232, 162, .5); }
 .allies.visible { opacity: 1; }
+
+/* Faction standing */
+.reputation { position: absolute; z-index: 3; left: 50%; transform: translateX(-50%); bottom: 118px; grid-auto-flow: column; gap: 22px; display: grid; gap: 4px; font: 9px 'DM Mono', monospace; letter-spacing: .18em; pointer-events: none; }
+.reputation .rep-alien { color: #8dffb8; }
+.reputation .rep-robot { color: #7fe9ff; }

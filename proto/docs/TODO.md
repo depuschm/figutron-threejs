@@ -54,3 +54,9 @@
 - [ ] Fix P-08 (wall GLB half-buried)
 - [ ] Fix P-09 (HUD crowding on small viewports)
 - [ ] Port to Unity once mechanics are stable
+
+- [x] Snap-on parts, followers, factions + reputation (v3)
+- [ ] XP / scrap / permanent upgrades
+- [ ] Destructible props (scrap heaps)
+- [ ] Frost-Mite (kites, ice pebbles; spare -> Sentry follower)
+- [ ] Frozen Surface and Mother Spaceship biomes; Alien Slime / Mining Droid and Mother AI bosses

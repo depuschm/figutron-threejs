@@ -25,6 +25,12 @@ import {
   BOSS_MAX_HP,
   bossPhase,
   followerFromSpare,
+  FACTION_OF,
+  newReputation,
+  adjustReputation,
+  aggressionMultiplier,
+  dropChanceFor,
+  standingLabel,
   orbitSlot,
   FOLLOWER_FIRE_INTERVAL,
   FOLLOWER_RANGE,
@@ -441,6 +447,14 @@ function loadAssets() {
     enemies.forEach(e => { if (e.kind === 'mite') applyEnemyModel(e, prepareModel(enemyTemplate.clone())); });
   }, undefined, onAssetError('./assets/cave-mite-v2.glb'));
 
+  const bestiaryFiles = { cryoblob: 'cryo-blob', peeper: 'rusty-peeper' };
+  for (const [kind, file] of Object.entries(bestiaryFiles)) {
+    loader.load(`./assets/${file}.glb`, gltf => {
+      extraEnemyTemplates[kind] = gltf.scene;
+      enemies.forEach(e => { if (e.kind === kind && e.root.parent) applyEnemyModel(e, prepareModel(gltf.scene.clone())); });
+    }, undefined, onAssetError(`./assets/${file}.glb`));
+  }
+
   for (const kind of ['glowbat', 'brute']) {
     loader.load(`./assets/${kind}.glb`, gltf => {
       extraEnemyTemplates[kind] = gltf.scene;
@@ -506,6 +520,8 @@ function createEnemy(state, index) {
   }
   if (e.kind === 'spore') {
     loadMushroomAsset().then(t => { if (t && e.root.parent) applyEnemyModel(e, prepareModel(t.clone())); });
+  } else if (e.kind === 'cryoblob' || e.kind === 'peeper') {
+    if (extraEnemyTemplates[e.kind]) applyEnemyModel(e, prepareModel(extraEnemyTemplates[e.kind].clone()));
   } else if (extraEnemyTemplates[e.kind]) applyEnemyModel(e, prepareExtraEnemyModel(extraEnemyTemplates[e.kind].clone()));
   else if (e.kind === 'mite' && enemyTemplate) applyEnemyModel(e, prepareModel(enemyTemplate.clone()));
   else if (e.status === 'spared') tintModel(fallbackMesh, SPARE_COLOR);
@@ -565,14 +581,22 @@ function createRoomEnemyStates(room, entry) {
   }
   if (room.type !== 'Normal') return [];
   const taken = [];
-  return pickEnemyKinds(room, Math.random).map(kind => {
+  const kinds = pickEnemyKinds(room, Math.random);
+  if (room.depth >= 1 && kinds.length >= 3) {
+    // replace one mite with a bestiary enemy so early rooms show the factions
+    const mi = kinds.indexOf('mite');
+    if (mi >= 0 && Math.random() < 0.8) kinds[mi] = Math.random() < 0.5 ? 'cryoblob' : 'peeper';
+    const mj = kinds.lastIndexOf('mite');
+    if (mj > mi && room.depth >= 2 && Math.random() < 0.5) kinds[mj] = kinds.includes('peeper') ? 'cryoblob' : 'peeper';
+  }
+  return kinds.map(kind => {
     const def = ENEMY_DEFS[kind];
     const pt = randomSpawnPoint(entry, 7, room, taken);
     taken.push(pt);
     return {
       ...pt, status: 'active', kind,
-      speed: def?.speed ?? (kind === 'spore' ? SPORE_MOVE_SPEED : speed),
-      scale: def?.scale ?? (kind === 'spore' ? 1.7 : 1),
+      speed: (def?.speed ?? (kind === 'spore' ? SPORE_MOVE_SPEED : kind === 'cryoblob' ? 0.9 : kind === 'peeper' ? 1.1 : speed)) * aggressionMultiplier(reputation, kind),
+      scale: def?.scale ?? (kind === 'spore' ? 1.7 : kind === 'cryoblob' ? 1.1 : kind === 'peeper' ? 0.95 : 1),
       hp: def?.hp ?? 1,
     };
   });
@@ -782,6 +806,8 @@ function loadRoom(roomId, entry = null) {
   projectiles.length = 0;
   drops.length = 0;
   bossBar.classList.remove('visible');
+  frostPatches.forEach(f => { scene.remove(f.mesh); f.mesh.material.dispose(); f.mesh.geometry.dispose(); });
+  frostPatches.length = 0;
   pedestals = [];
   sporeShots.forEach(sh => scene.remove(sh.mesh));
   sporeShots.length = 0;
@@ -890,6 +916,50 @@ function checkPickup() {
   playerHp = Math.min(MAX_HP, playerHp + PICKUP_HEAL);
   updateHp();
   showToast(`REPAIR ORB · +${PICKUP_HEAL} INTEGRITY`);
+}
+
+function dropFrost(x, z) {
+  const patch = new THREE.Mesh(
+    new THREE.CircleGeometry(1.0, 20),
+    new THREE.MeshBasicMaterial({ color: '#9fe8ff', transparent: true, opacity: 0.38, depthWrite: false }),
+  );
+  patch.rotation.x = -Math.PI / 2;
+  patch.position.set(x, 0.03, z);
+  scene.add(patch);
+  frostPatches.push({ mesh: patch, x, z, expiresAt: elapsed + 6 });
+  if (frostPatches.length > 14) { const old = frostPatches.shift(); scene.remove(old.mesh); old.mesh.material.dispose(); old.mesh.geometry.dispose(); }
+}
+
+function updateFrost() {
+  let onFrost = false;
+  for (let i = frostPatches.length - 1; i >= 0; i--) {
+    const f = frostPatches[i];
+    const left = f.expiresAt - elapsed;
+    f.mesh.material.opacity = Math.min(0.38, left * 0.2);
+    if (planarDistance(player.position, f) < 1.0) onFrost = true;
+    if (left <= 0) { scene.remove(f.mesh); f.mesh.material.dispose(); f.mesh.geometry.dispose(); frostPatches.splice(i, 1); }
+  }
+  if (onFrost) slowUntil = elapsed + 0.25;
+}
+
+function peeperPing(e) {
+  burst(e.root.position, '#7fe9ff', 14, 5, 0.6, 0.9);
+  sfx.spore();
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.3, 28), new THREE.MeshBasicMaterial({ color: '#7fe9ff', transparent: true, opacity: 0.8, depthWrite: false }));
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(e.root.position.x, 0.1, e.root.position.z);
+  scene.add(ring);
+  let t = 0;
+  const grow = () => {
+    t += 0.06;
+    ring.scale.setScalar(1 + t * 14);
+    ring.material.opacity = Math.max(0, 0.8 - t);
+    if (t < 0.8) requestAnimationFrame(grow); else { scene.remove(ring); ring.material.dispose(); ring.geometry.dispose(); }
+  };
+  grow();
+  enemies.forEach(o => {
+    if (o !== e && o.status === 'active' && o.kind !== 'boss' && planarDistance(o.root.position, e.root.position) < 7) o.buffUntil = elapsed + 3;
+  });
 }
 
 const sporeGeo = new THREE.SphereGeometry(0.16, 10, 8);
@@ -1253,6 +1323,15 @@ let dashDir = new THREE.Vector3(0, 0, -1);
 let combo = 0;
 let comboAt = -99;
 const comboEl = document.querySelector('#combo');
+let reputation = newReputation();
+const repLabel = document.querySelector('#reputation');
+const frostPatches = [];
+let slowUntil = 0;
+
+function refreshReputation() {
+  if (!repLabel) return;
+  repLabel.innerHTML = `<span class="rep-alien">ALIENS · ${standingLabel(reputation.alien)}</span><span class="rep-robot">ROBOTS · ${standingLabel(reputation.robot)}</span>`;
+}
 const followers = [];
 const followerLabel = document.querySelector('#followers');
 
@@ -1421,7 +1500,7 @@ function updateHp() {
 function checkContactDamage() {
   if (elapsed - roomEnteredAt < ROOM_ENTRY_GRACE) return;
   const touching = enemies.some(e =>
-    e.status === 'active' && !['spore', 'glowbat', 'brute'].includes(e.kind) && planarDistance(player.position, e.root.position) < (e.kind === 'boss' ? CONTACT_RANGE * 2.2 : CONTACT_RANGE));
+    e.status === 'active' && !['spore', 'glowbat', 'brute', 'peeper'].includes(e.kind) && planarDistance(player.position, e.root.position) < (e.kind === 'boss' ? CONTACT_RANGE * 2.2 : CONTACT_RANGE));
   if (!touching) return;
   damagePlayer();
 }
@@ -1494,7 +1573,7 @@ function update(delta) {
   if (keys.has('a') || keys.has('arrowleft'))  moveDir.x -= 1;
   if (keys.has('d') || keys.has('arrowright')) moveDir.x += 1;
   if (moveDir.x !== 0 || moveDir.z !== 0) {
-    const moved = movePlayer(player.position, moveDir, delta, (elapsed < overdriveUntil ? PLAYER_SPEED * OVERDRIVE_SPEED_MULT : PLAYER_SPEED) * playerStats.speedMult);
+    const moved = movePlayer(player.position, moveDir, delta, (elapsed < overdriveUntil ? PLAYER_SPEED * OVERDRIVE_SPEED_MULT : PLAYER_SPEED) * playerStats.speedMult * (elapsed < slowUntil ? 0.55 : 1));
     if (elapsed < dashUntil) {
       const step = (DASH_DISTANCE / DASH_SECONDS) * delta;
       moved.x += dashDir.x * step;
@@ -1543,6 +1622,29 @@ function update(delta) {
     const d = player.position.distanceTo(e.root.position);
     if (e.kind === 'boss') {
       updateBoss(e, delta, d);
+    } else if (e.kind === 'cryoblob') {
+      if (!e.knockback) {
+        const hop = Math.max(0, Math.sin(elapsed * 3.2 + e.bobPhase));
+        const toP = new THREE.Vector3().subVectors(player.position, e.root.position).setY(0).normalize();
+        e.root.position.addScaledVector(toP, e.speed * (0.25 + hop * 1.6) * delta);
+        e.model.position.y = e.baseY + hop * 0.5;
+        if (hop < 0.08 && elapsed - (e.lastFrostAt || 0) > 0.7 && elapsed - roomEnteredAt > ROOM_ENTRY_GRACE) {
+          e.lastFrostAt = elapsed;
+          dropFrost(e.root.position.x, e.root.position.z);
+        }
+      }
+    } else if (e.kind === 'peeper') {
+      if (!e.knockback) {
+        const a = elapsed * 0.9 + e.bobPhase;
+        const tx = player.position.x + Math.cos(a) * 4.8, tz = player.position.z + Math.sin(a) * 4.8;
+        e.root.position.x += (clamp(tx, -8.4, 8.4) - e.root.position.x) * Math.min(1, delta * e.speed * 1.6);
+        e.root.position.z += (clamp(tz, -8.4, 8.4) - e.root.position.z) * Math.min(1, delta * e.speed * 1.6);
+        e.model.position.y = e.baseY + 0.7 + Math.sin(elapsed * 5 + e.bobPhase) * 0.08;
+      }
+      if (elapsed >= (e.nextPingAt ?? elapsed + 2 + e.bobPhase * 0.3) && elapsed - roomEnteredAt > ROOM_ENTRY_GRACE) {
+        e.nextPingAt = elapsed + 3.2;
+        peeperPing(e);
+      } else if (e.nextPingAt === undefined) e.nextPingAt = elapsed + 2 + e.bobPhase * 0.3;
     } else if (e.kind === 'glowbat') {
       updateGlowbat(e, { player, delta, elapsed, clamp, damagePlayer, addShake, burst, sfx, THREE, scene, roomEnteredAt, ROOM_ENTRY_GRACE });
     } else if (e.kind === 'brute') {
@@ -1561,7 +1663,7 @@ function update(delta) {
       }
     } else if (d > ENEMY_STOP_DISTANCE && !e.knockback) {
       const dir = new THREE.Vector3().subVectors(player.position, e.root.position).normalize();
-      e.root.position.addScaledVector(dir, e.speed * delta);
+      e.root.position.addScaledVector(dir, e.speed * (e.buffUntil > elapsed ? 1.6 : 1) * delta);
     }
     if (!(e.kind === 'glowbat' && e.state.bat?.phase === 'dash')) pushOutOfObstacles(e.root.position, 0.3);
     e.model.position.y = e.baseY + Math.sin(Date.now() * 0.005 + e.bobPhase) * 0.1;
@@ -1575,6 +1677,7 @@ function update(delta) {
   animatePlayerBot();
   updateParticles(delta);
   updateFollowers(delta);
+  updateFrost();
   const blinking = elapsed < invulnerableUntil && playerHp > 0;
   playerVisual.model.visible = !blinking || Math.floor(elapsed * 14) % 2 === 0;
   checkContactDamage();
@@ -1644,7 +1747,9 @@ function update(delta) {
           if (followerFromSpare(Math.random, followers.length) && e.kind !== 'boss') addFollower(e);
         }
         burst(e.root.position, outcome === 'killed' ? '#ff6578' : SPARE_COLOR, outcome === 'killed' ? 16 : 10, outcome === 'killed' ? 5 : 3);
-        spawnDrop(rollDrop(outcome), e.root.position);
+        reputation = adjustReputation(reputation, e.kind, outcome);
+        refreshReputation();
+        spawnDrop(rollDrop(outcome, Math.random, dropChanceFor(reputation, e.kind)), e.root.position);
         startFlash(e, '#ffffff', HIT_FLASH_SECONDS);
         startKnockback(e, p.mesh.position, p.dir);
         p.hitSet.add(e);
@@ -1761,6 +1866,7 @@ window.__figutronDebug = {
   get obstacles() { return obstacles; },
   get aimPoint() { return aimPoint; },
   get stats() { return playerStats; },
+  get reputation() { return reputation; },
   get followers() { return followers; },
   addFollower,
   get attachedParts() { return attachedParts; },
@@ -1786,6 +1892,7 @@ const menu = initMenu({
   isMuted: () => audioIsMuted(),
 });
 menu.showTitle();
+refreshReputation();
 
 loadAssets();
 loadRoom(currentRoomId);

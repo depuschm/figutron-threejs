@@ -25,6 +25,11 @@ import {
   comboLabel,
   followerFromSpare,
   orbitSlot,
+  newReputation,
+  adjustReputation,
+  aggressionMultiplier,
+  dropChanceFor,
+  standingLabel,
 } from '../game-rules.mjs';
 
 test('movement stays inside the arena boundary', () => {
@@ -190,4 +195,24 @@ test('orbit slots are spaced evenly at the given radius', () => {
   const a = orbitSlot(0, 2, 0, 2), b = orbitSlot(1, 2, 0, 2);
   assert.ok(Math.abs(Math.hypot(a.x, a.z) - 2) < 1e-9);
   assert.ok(Math.abs(a.x + b.x) < 1e-9 && Math.abs(a.z + b.z) < 1e-9);
+});
+
+test('reputation tracks factions and clamps', () => {
+  let r = newReputation();
+  r = adjustReputation(r, 'mite', 'killed');
+  r = adjustReputation(r, 'peeper', 'spared');
+  assert.deepEqual(r, { alien: -1, robot: 1 });
+  for (let i = 0; i < 20; i++) r = adjustReputation(r, 'spore', 'killed');
+  assert.equal(r.alien, -6);
+});
+
+test('aggression and drops scale with standing', () => {
+  const hostile = { alien: -6, robot: 0 }, friendly = { alien: 6, robot: 0 };
+  assert.ok(aggressionMultiplier(hostile, 'mite') > 1);
+  assert.ok(aggressionMultiplier(friendly, 'mite') < 1);
+  assert.equal(aggressionMultiplier(hostile, 'peeper'), 1);
+  assert.ok(dropChanceFor(friendly, 'mite') > dropChanceFor(hostile, 'mite'));
+  assert.equal(standingLabel(-5), 'HOSTILE');
+  assert.equal(standingLabel(5), 'ALLIED');
+  assert.equal(standingLabel(0), 'NEUTRAL');
 });

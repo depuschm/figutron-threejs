@@ -41,3 +41,11 @@ Inspired by *Undertale*, every encounter offers a choice:
 - **Audio:** synthesized SFX, cave ambience, adaptive procedural music per biome and combat intensity.
 - **Presentation:** title screen, pause menu, how-to-play, end screen with ratio-based endings.
 - **Tooling:** art/audio modules were built by parallel sub-agents and integrated here; generators are committed (`proto/generate_*.py`).
+
+
+## Fun pass v3: GDD alignment (2026-12-01)
+- **Snap-on parts:** every item physically attaches to the robot (pods, shoulder plates, coil rings, thrusters, lance, fins, cross) and grows the silhouette.
+- **Followers:** a spared enemy has a 45% chance to become an orbiting drone that shoots (max 3, persists across rooms).
+- **Factions:** Aliens (mite, spore, glowbat, brute, Cryo-Blob) and Robots (Rusty Peeper). Killing a faction makes it faster and drops less; sparing calms it and drops more. Standing: Hostile/Wary/Neutral/Friendly/Allied.
+- **Bestiary enemies:** *Cryo-Blob* hops toward you and leaves slowing frost; *Rusty Peeper* orbits and pings to speed up nearby enemies.
+- **Still not built:** XP/scrap/permanent upgrades, destructible props, Frozen Surface / Mother Spaceship biomes, Alien Slime / Mining Droid and Mother AI bosses, Frost-Mite.

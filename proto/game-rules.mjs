@@ -179,3 +179,41 @@ export function orbitSlot(i, n, t, radius = 1.7, speed = 1.4) {
   const a = (i / Math.max(1, n)) * Math.PI * 2 + t * speed;
   return { x: Math.cos(a) * radius, z: Math.sin(a) * radius };
 }
+
+// ---- Factions & reputation ----
+export const FACTION_OF = Object.freeze({
+  mite: 'alien', spore: 'alien', glowbat: 'alien', brute: 'alien', cryoblob: 'alien', boss: 'alien',
+  peeper: 'robot',
+});
+
+export function newReputation() { return { alien: 0, robot: 0 }; }
+
+// Kill = -1, spare = +1 for that faction. Clamped to [-6, 6].
+export function adjustReputation(rep, kind, outcome) {
+  const f = FACTION_OF[kind];
+  if (!f) return rep;
+  const delta = outcome === 'killed' ? -1 : outcome === 'spared' ? 1 : 0;
+  return { ...rep, [f]: Math.max(-6, Math.min(6, rep[f] + delta)) };
+}
+
+// Hostile factions are faster and drop less; friendly ones are calmer and drop more.
+export function aggressionMultiplier(rep, kind) {
+  const f = FACTION_OF[kind];
+  if (!f) return 1;
+  const r = rep[f];
+  return +(1 - r * 0.04).toFixed(3); // -6 -> 1.24x, +6 -> 0.76x
+}
+
+export function dropChanceFor(rep, kind, base = DROP_CHANCE) {
+  const f = FACTION_OF[kind];
+  if (!f) return base;
+  return Math.max(0.1, Math.min(0.9, base + rep[f] * 0.05));
+}
+
+export function standingLabel(value) {
+  if (value <= -4) return 'HOSTILE';
+  if (value <= -1) return 'WARY';
+  if (value >= 4) return 'ALLIED';
+  if (value >= 1) return 'FRIENDLY';
+  return 'NEUTRAL';
+}
