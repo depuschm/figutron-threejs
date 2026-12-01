@@ -374,6 +374,10 @@ playerAura.rotation.x = -Math.PI / 2;
 playerAura.position.y = 0.04;
 player.add(playerAura);
 
+// Cache-bust model files: GitHub Pages lets browsers keep .glb files for ~10 min, which hid model fixes.
+const ASSET_VERSION = '20261201c';
+THREE.DefaultLoadingManager.setURLModifier(url => (/\.glb($|\?)/.test(url) && !url.includes('?v=') ? `${url}?v=${ASSET_VERSION}` : url));
+
 const loader = new GLTFLoader();
 const shellLoader = new GLTFLoader();
 
