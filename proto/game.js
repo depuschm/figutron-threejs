@@ -185,7 +185,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color('#030608');
 scene.fog = new THREE.Fog('#030608', 8, 26);
 
-const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 4, 80);
 camera.position.set(0, 15, 10);
 camera.lookAt(0, 0, 0);
 

@@ -54,6 +54,14 @@ export async function buildRoomShell({ THREE, loader, roomSeed, doors, size = 20
       if (child.isMesh) {
         child.castShadow = true;
         child.receiveShadow = true;
+        // Thin emissive veins/runes lie almost flush with their host mesh: bias them toward the camera.
+        const m = child.material;
+        if (m && !Array.isArray(m) && m.emissive && m.emissive.getHex() !== 0) {
+          child.material = m.clone();
+          child.material.polygonOffset = true;
+          child.material.polygonOffsetFactor = -2;
+          child.material.polygonOffsetUnits = -2;
+        }
       }
     });
     parent.add(instance);
@@ -99,11 +107,11 @@ export async function buildRoomShell({ THREE, loader, roomSeed, doors, size = 20
   for (const [x, z] of tileSites) {
     const variant = 'abc'[Math.floor(rng() * 3)];
     const tile = add(`floor-tile-${variant}`, group,
-      x * size / 20 + (rng() - 0.5) * 0.35, 0.007,
+      x * size / 20 + (rng() - 0.5) * 0.35, 0.02,
       z * size / 20 + (rng() - 0.5) * 0.35, Math.floor(rng() * 4) * Math.PI / 2);
     tile.scale.setScalar(size / 20);
   }
-  add('floor-hole', group, -6.9 * size / 20, 0.005, -7.1 * size / 20);
+  add('floor-hole', group, -6.9 * size / 20, 0.03, -7.1 * size / 20);
 
   // Ceiling fragments sit along the north edge; hanging origin is y=4.
   for (const [i, x] of [-6.5, -0.9, 4.7].entries()) {

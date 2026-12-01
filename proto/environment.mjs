@@ -236,7 +236,7 @@ function decalGeometry(tile) {
 export function createRoomDecals(three = THREE, rng = mulberry32(1), count = 18) {
   const group = new three.Group();
   const atlas = effectsAtlas();
-  const material = new three.MeshBasicMaterial({ map: atlas, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, side: three.DoubleSide, color: 0xffffff });
+  const material = new three.MeshBasicMaterial({ map: atlas, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: three.DoubleSide, color: 0xffffff });
   const geos = [TILE.bones, TILE.cracks, TILE.puddle, TILE.moss].map(decalGeometry);
   for (let i = 0; i < count; i++) {
     let x, z;
@@ -252,8 +252,8 @@ export function createRoomDecals(three = THREE, rng = mulberry32(1), count = 18)
     const size = (kind === 2 ? 2.1 : kind === 3 ? 1.6 : 1.25) * (0.72 + rng() * 0.58);
     decal.scale.set(size, size, 1);
     decal.rotation.set(-Math.PI / 2, 0, rng() * Math.PI * 2);
-    decal.position.set(x, 0.017 + i * 0.00003, z);
-    decal.renderOrder = 1;
+    decal.position.set(x, 0.017 + i * 0.0012, z);
+    decal.renderOrder = 1 + i * 0.001;
     group.add(decal);
   }
   return group;
